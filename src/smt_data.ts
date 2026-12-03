@@ -1220,11 +1220,28 @@ function sanitizePhotoUrl(raw: string | undefined): string | null {
   );
 }
 
+function getSafeCurrentDir(): string {
+  try {
+    const metaUrl = import.meta?.url;
+    if (typeof metaUrl === "string" && metaUrl.startsWith("file:")) {
+      return path.dirname(url.fileURLToPath(metaUrl));
+    }
+  } catch {
+    // Ignore when bundled to CJS (e.g. Vercel serverless) where import.meta.url is undefined
+  }
+  if (typeof __dirname === "string" && __dirname) {
+    return __dirname;
+  }
+  return process.cwd();
+}
+
 function resolveDashboardCsvPath(): string | null {
-  const currentDir = path.dirname(url.fileURLToPath(import.meta.url));
+  const currentDir = getSafeCurrentDir();
   const candidates = [
     path.resolve(process.cwd(), "public", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
     path.resolve(currentDir, "..", "public", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
+    path.resolve(currentDir, "public", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
+    path.resolve(process.cwd(), "dist", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
   ];
   for (const p of candidates) {
     try {

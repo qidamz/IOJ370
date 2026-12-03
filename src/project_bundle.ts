@@ -73,13 +73,27 @@ const DEPLOY_GUIDE_MD = `# ISLAND OF J370 — Panduan Deploy GAS, GitHub & Verce
 4. Klik **Deploy** dan buka domain Vercel Anda.
 `;
 
+function getSafeCurrentDir(): string {
+  try {
+    const metaUrl = import.meta?.url;
+    if (typeof metaUrl === "string" && metaUrl.startsWith("file:")) {
+      return path.dirname(url.fileURLToPath(metaUrl));
+    }
+  } catch {
+    // Ignore when bundled to CJS where import.meta.url is undefined
+  }
+  if (typeof __dirname === "string" && __dirname) {
+    return __dirname;
+  }
+  return process.cwd();
+}
+
 function resolveWorkspaceRoot(): string {
   const cwdCandidate = process.cwd();
   if (fs.existsSync(path.join(cwdCandidate, "package.json"))) {
     return cwdCandidate;
   }
-  const currentDir = path.dirname(url.fileURLToPath(import.meta.url));
-  return path.resolve(currentDir, "..");
+  return path.resolve(getSafeCurrentDir(), "..");
 }
 
 function shouldExcludeFile(fileName: string): boolean {
