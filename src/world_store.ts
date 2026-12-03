@@ -309,7 +309,6 @@ export class WorldStore {
   private authAccountsByNik = new Map<string, SmtAuthAccountEntry>();
   private gasManagerConfigured = false;
   private lastGasSyncAt = 0;
-  private hasSyncedOnce = false;
   private gasSyncPromise: Promise<void> | null = null;
 
   constructor(opts: {
@@ -325,9 +324,6 @@ export class WorldStore {
       path.join(os.tmpdir(), "island-j370-smt-v2.json");
 
     this.initFromSeedAndDisk();
-    queueMicrotask(() => {
-      void this.syncFromAppsScriptIfNeeded(true).catch(() => {});
-    });
   }
 
   private get env(): AppEnv {
@@ -2207,25 +2203,8 @@ export class WorldStore {
   public async syncFromAppsScriptIfNeeded(force = false): Promise<void> {
     const appsScriptUrl = this.env.APPS_SCRIPT_URL;
     const now = Date.now();
-    if (!force && now - this.lastGasSyncAt < 45_000) return;
-
-    if (!force && this.hasSyncedOnce) {
-      if (!this.gasSyncPromise) {
-        void this.syncFromAppsScriptIfNeeded(true).catch(() => {});
-      }
-      return;
-    }
-
-    if (this.gasSyncPromise) {
-      if (!force) {
-        await Promise.race([
-          this.gasSyncPromise,
-          new Promise<void>((resolve) => setTimeout(resolve, 4_500)),
-        ]);
-        return;
-      }
-      return this.gasSyncPromise;
-    }
+    if (!force && now - this.lastGasSyncAt < 15_000) return;
+    if (this.gasSyncPromise) return this.gasSyncPromise;
 
     this.gasSyncPromise = (async () => {
       try {
@@ -2234,7 +2213,6 @@ export class WorldStore {
           .map((v) => v.smtAccount)
           .filter((a): a is SmtAccountProfile => Boolean(a));
         const remote = await fetchLiveSmtFromAppsScript(appsScriptUrl, seedAccounts);
-        this.hasSyncedOnce = true;
         if (!remote) return;
         let changed = false;
         if (remote.islandName && remote.islandName !== this.islandTitle) {
