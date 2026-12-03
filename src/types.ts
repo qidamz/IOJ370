@@ -215,6 +215,64 @@ export interface SmtDeptTarget {
   targetPerSmt: number;
 }
 
+export interface SmtMainTarget {
+  label: string;
+  value: number;
+}
+
+export interface TopSmtPerformer {
+  rank: number;
+  nik: string;
+  name: string;
+  photoUrl: string | null;
+  totalSales: number;
+  furnipro: number | null;
+  commser: number | null;
+}
+
+export interface ManagerWeeklyRanking {
+  week: number;
+  label: string;
+  target: number;
+  totalActual: number;
+  achieversCount: number;
+  ranking: Array<{
+    nik: string;
+    name: string;
+    sales: number;
+    achieved: boolean;
+  }>;
+}
+
+export interface ManagerMix8020Item {
+  nik: string;
+  name: string;
+  furniture: number;
+  accessoris: number;
+  furnPct: number;
+  accPct: number;
+  status: "Tercapai" | "Belum Tercapai";
+}
+
+export interface ManagerResumeSummary {
+  targetStore: number;
+  mtdStore: number;
+  stdTargetPerSmt: number;
+  stdCompliantCount: number;
+  totalSmtCount: number;
+  stdCompliantActualTotal: number;
+  stdCompliantList: Array<{ nik: string; name: string; actual: number }>;
+  weeklyRankings: ManagerWeeklyRanking[];
+  mix8020: {
+    furnitureTarget80: number;
+    accessorisTarget20: number;
+    achievedCount: number;
+    notAchievedCount: number;
+    achievedActualTotal: number;
+    items: ManagerMix8020Item[];
+  };
+}
+
 export interface SmtAvatarAppearance {
   name?: string;
   skin: string;
@@ -248,7 +306,9 @@ export interface SmtAccountProfile {
   bestWeekSales: number;
   buildingId: string;
   villagerId: string;
+  aliases?: string[];
   deptSales?: Record<string, number>;
+  weeklyTargets?: number[];
   avatar?: SmtAvatarAppearance;
 }
 
@@ -369,11 +429,16 @@ export interface WorldStateSnapshot {
   terrainZones: WorldTerrainZone[];
   villagers: WorldVillager[];
   smtTargets?: SmtDeptTarget[];
+  smtMainTargets?: SmtMainTarget[];
+  weeklyTargets?: number[];
+  topPerformers?: TopSmtPerformer[];
+  managerResume?: ManagerResumeSummary;
   furniproTarget?: number;
   commserTarget?: number;
   masterPenjualanSynced?: boolean;
   announcement?: ManagerAnnouncement | null;
   managerSetupRequired?: boolean;
+  smtLoginNames?: string[];
   contributorCount: number;
   contributionCount?: number;
   myCreationId: string | null;

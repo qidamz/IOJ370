@@ -401,23 +401,23 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     isSeed: true,
   });
 
-  // Clean, uncluttered concentric walkways connecting the 34 SMT buildings & central plaza
+  // Clean, paved boulevard rings & cardinal avenues connecting the 34 SMT buildings & central plaza
   const paths: WorldPath[] = [
     {
       id: "path-smt-inner-ring",
-      kind: "cobblestone",
+      kind: "road",
       points: buildRingPoints(30.5, 24, 0),
       closed: true,
     },
     {
       id: "path-smt-outer-ring",
-      kind: "cottage_road",
+      kind: "road",
       points: buildRingPoints(65.0, 28, 0),
       closed: true,
     },
     {
       id: "path-smt-north-spoke",
-      kind: "cobblestone",
+      kind: "road",
       points: [
         [0, -65.0],
         [0, -30.5],
@@ -425,7 +425,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     },
     {
       id: "path-smt-south-spoke",
-      kind: "cobblestone",
+      kind: "road",
       points: [
         [0, 30.5],
         [0, 65.0],
@@ -433,7 +433,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     },
     {
       id: "path-smt-east-spoke",
-      kind: "cobblestone",
+      kind: "road",
       points: [
         [30.5, 0],
         [65.0, 0],
@@ -441,7 +441,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     },
     {
       id: "path-smt-west-spoke",
-      kind: "cobblestone",
+      kind: "road",
       points: [
         [-65.0, 0],
         [-30.5, 0],
@@ -452,7 +452,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
       kind: "footpath",
       points: [
         [2.4, -22.2],
-        [2.4, -30.5],
+        [2.4, -27.6],
       ],
     },
     {
@@ -561,6 +561,10 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     terrainZones,
     villagers,
     smtTargets: dashboard.deptTargets,
+    smtMainTargets: dashboard.smtMainTargets,
+    weeklyTargets: dashboard.weeklyTargets,
+    topPerformers: dashboard.topPerformers,
+    managerResume: dashboard.managerResume,
     furniproTarget: dashboard.furniproTarget,
     commserTarget: dashboard.commserTarget,
     contributorCount: accounts.length,
