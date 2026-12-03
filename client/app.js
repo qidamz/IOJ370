@@ -26,10 +26,24 @@
     return 'Rp ' + Math.round(num).toLocaleString('id-ID');
   }
 
+  function formatNum(val) {
+    const num = Number(val || 0);
+    if (!isFinite(num)) return '0';
+    return Math.round(num).toLocaleString('id-ID');
+  }
+
   function formatPct(val) {
     const num = Number(val || 0);
     if (!isFinite(num)) return '0,0%';
     return num.toFixed(1).replace('.', ',') + '%';
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   const engine = new window.MeadowEngine(els.canvas, {
@@ -39,8 +53,9 @@
         switchRole('mgr');
         return;
       }
-      const match = (state.world && state.world.smtList || []).find(s => String(s.nik) === String(creation.nik));
+      const match = ((state.world && state.world.smtList) || []).find(s => String(s.nik) === String(creation.nik));
       if (match) {
+        switchRole('smt');
         selectSmt(match.nik);
       }
     }
@@ -69,250 +84,318 @@
     if (els.smtSelect && found) {
       els.smtSelect.value = found.nik;
     }
+    engine.setSelectedNik(found ? found.nik : null);
     renderSmtHologramPanel();
   }
 
   function populateSmtDropdown(smtList) {
     if (!els.smtSelect) return;
+    const prevNik = state.selectedSmt ? state.selectedSmt.nik : '';
     els.smtSelect.innerHTML = '';
-    smtList.forEach((smt) => {
+
+    if (!smtList || smtList.length === 0) {
       const opt = document.createElement('option');
-      opt.value = smt.nik;
-      opt.textContent = `${smt.name} (${smt.nik}) — ${smt.cluster}`;
+      opt.value = '';
+      opt.textContent = 'Tidak ada data SMT';
       els.smtSelect.appendChild(opt);
-    });
-  }
-
-  /**
-   * Render Hologram Data SMT:
-   * - Capaian Weekly SMT (DATA AKUN: W1 H-L, W2 N-R, W3 S-W, W4 X-AB, W5 AC-AG, W6 AH-AL)
-   * - Target Weekly (TARGET WEEKLY: C-H)
-   * - Target Value SMT (API_MASTER: AA & AB baris 3-6)
-   * - Capaian Furnipro & Comser (API_MASTER: Q & R)
-   * - Capaian Furniture & Accessoris (API_MASTER: S & T)
-   */
-  function renderSmtHologramPanel() {
-    if (!els.hologramPanel) return;
-    const smt = state.selectedSmt;
-    const meta = (state.world && state.world.meta) || {};
-    const smtValueTargets = Array.isArray(meta.smtValueTargets) ? meta.smtValueTargets : [];
-
-    if (!smt) {
-      els.hologramPanel.innerHTML = `<div class="holo-empty">Memuat data SMT dari DASHBOARD SMT J370...</div>`;
       return;
     }
 
-    const weeklyActual = Array.isArray(smt.weeklyActual) ? smt.weeklyActual : [0, 0, 0, 0, 0, 0];
-    const weeklyTarget = Array.isArray(smt.weeklyTarget) ? smt.weeklyTarget : [0, 0, 0, 0, 0, 0];
+    smtList.forEach((smt) => {
+      const opt = document.createElement('option');
+      opt.value = smt.nik;
+      opt.textContent = `${smt.namaSmt} (${smt.nik})`;
+      els.smtSelect.appendChild(opt);
+    });
 
-    const weekRowsHtml = [0, 1, 2, 3, 4, 5].map((idx) => {
-      const act = Number(weeklyActual[idx] || 0);
-      const tgt = Number(weeklyTarget[idx] || 0);
-      const pct = tgt > 0 ? Math.min(100, (act / tgt) * 100) : 0;
-      const done = tgt > 0 && act >= tgt;
-      return `
-        <div class="holo-week-row">
-          <div class="holo-week-head">
-            <span>WEEK ${idx + 1}</span>
-            <span class="${done ? 'badge-ok' : 'badge-warn'}">${done ? 'TERCAPAI' : formatPct(tgt > 0 ? (act / tgt) * 100 : 0)}</span>
-          </div>
-          <div class="holo-week-vals">
-            <span>Capaian: <strong>${formatIdr(act)}</strong></span>
-            <span>Target: ${formatIdr(tgt)}</span>
-          </div>
-          <div class="holo-bar-track">
-            <div class="holo-bar-fill" style="width:${pct.toFixed(1)}%"></div>
+    const targetNik = smtList.some(s => String(s.nik) === String(prevNik)) ? prevNik : smtList[0].nik;
+    selectSmt(targetNik);
+  }
+
+  function renderSmtHologramPanel() {
+    if (!els.hologramPanel) return;
+    const smt = state.selectedSmt;
+    const targets = (state.world && state.world.smtTargets) || [];
+
+    if (!smt) {
+      els.hologramPanel.innerHTML = `
+        <div class="holo-header">
+          <div>
+            <div class="holo-tag">Hologram Data SMT</div>
+            <div class="holo-title">Menunggu Data SMT</div>
           </div>
         </div>
+        <div class="empty-note">Belum ada data SMT yang dimuat.</div>
       `;
-    }).join('');
+      return;
+    }
 
-    const targetValueListHtml = smtValueTargets.length
-      ? smtValueTargets.map(t => `
-          <div class="holo-kv">
-            <span>${t.parameter}</span>
-            <strong>${formatIdr(t.value)}</strong>
+    const furniproPct = smt.furniproTarget > 0 ? (smt.furnipro / smt.furniproTarget) * 100 : 0;
+    const commserPct = smt.commserTarget > 0 ? (smt.commser / smt.commserTarget) * 100 : 0;
+
+    const targetRowsHtml = targets.length
+      ? targets.map(t => `
+          <div class="kpi-card">
+            <div class="kpi-label">${escapeHtml(t.label)} (Baris ${t.rowNumber})</div>
+            <div class="kpi-value">${formatIdr(t.targetValue)}</div>
+            <div class="kpi-sub">API_MASTER AA–AB</div>
           </div>
         `).join('')
-      : `<div class="holo-kv"><span>Target Value SMT</span><strong>${formatIdr(smt.smtTargetValue)}</strong></div>`;
+      : `<div class="empty-note">Target Value SMT pada API_MASTER AA3:AB6 belum terisi.</div>`;
+
+    const weekRowsHtml = (smt.weeklyActuals || []).map(w => `
+      <tr>
+        <td><strong>${escapeHtml(w.label)}</strong></td>
+        <td>${formatIdr(w.actual)}</td>
+        <td>${formatIdr(w.target)}</td>
+        <td>${formatPct(w.achievementPct)}</td>
+      </tr>
+    `).join('');
 
     els.hologramPanel.innerHTML = `
       <div class="holo-header">
         <div>
-          <div class="holo-tag">HOLOGRAM DATA SMT • ${smt.cluster}</div>
-          <h3 class="holo-title">${smt.name}</h3>
-          <div class="holo-sub">NIK: ${smt.nik} • Periode: ${meta.targetPeriod || 'Aktif'}</div>
+          <div class="holo-tag">Hologram Data SMT</div>
+          <div class="holo-title">${escapeHtml(smt.namaSmt)}</div>
+          <div class="holo-sub">NIK: ${escapeHtml(smt.nik)} • Dept: ${escapeHtml(smt.dept)}</div>
         </div>
-        <div class="holo-ach-box">
-          <div class="holo-ach-label">ACH TARGET SMT</div>
-          <div class="holo-ach-val">${formatPct(smt.clusterAchPct)}</div>
+        <span class="${smt.meets8020 ? 'badge-ok' : 'badge-warn'}">
+          ${smt.meets8020 ? '80/20 Tercapai' : '80/20 Belum Tercapai'}
+        </span>
+      </div>
+
+      <div class="holo-section-title">Capaian Furnipro &amp; Comser (API_MASTER Q–R)</div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Furnipro (Target ${formatNum(smt.furniproTarget)})</div>
+          <div class="kpi-value">${formatNum(smt.furnipro)}</div>
+          <div class="kpi-sub">Pencapaian: ${formatPct(furniproPct)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Comser (Target ${formatIdr(smt.commserTarget)})</div>
+          <div class="kpi-value">${formatIdr(smt.commser)}</div>
+          <div class="kpi-sub">Pencapaian: ${formatPct(commserPct)}</div>
         </div>
       </div>
 
-      <div class="holo-kpi-grid">
-        <div class="holo-kpi">
-          <span class="kpi-label">FURNIPRO (Q)</span>
-          <strong class="kpi-val">${Number(smt.furnipro || 0).toLocaleString('id-ID')}</strong>
+      <div class="holo-section-title">Capaian Value Furniture &amp; Accessoris (API_MASTER S–T)</div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Value Furniture</div>
+          <div class="kpi-value">${formatIdr(smt.furniture)}</div>
+          <div class="kpi-sub">Porsi: ${formatPct(smt.furnitureRatio)}</div>
         </div>
-        <div class="holo-kpi">
-          <span class="kpi-label">COMMSER (R)</span>
-          <strong class="kpi-val">${Number(smt.commser || 0).toLocaleString('id-ID')}</strong>
-        </div>
-        <div class="holo-kpi">
-          <span class="kpi-label">FURNITURE (S)</span>
-          <strong class="kpi-val">${formatIdr(smt.furniture)}</strong>
-        </div>
-        <div class="holo-kpi">
-          <span class="kpi-label">ACCESSORIS (T)</span>
-          <strong class="kpi-val">${formatIdr(smt.accessoris)}</strong>
+        <div class="kpi-card">
+          <div class="kpi-label">Value Accessoris</div>
+          <div class="kpi-value">${formatIdr(smt.accessoris)}</div>
+          <div class="kpi-sub">Porsi: ${formatPct(smt.accessorisRatio)}</div>
         </div>
       </div>
 
-      <div class="holo-section">
-        <div class="holo-section-title">TARGET VALUE SMT (API_MASTER AA–AB Baris 3–6)</div>
-        <div class="holo-target-box">
-          <div class="holo-kv">
-            <span>Target Value SMT (${smt.cluster})</span>
-            <strong>${formatIdr(smt.smtTargetValue)}</strong>
-          </div>
-          ${targetValueListHtml}
-        </div>
+      <div class="holo-section-title">Target Value SMT (API_MASTER AA3:AB6)</div>
+      <div class="kpi-grid">
+        ${targetRowsHtml}
       </div>
 
-      <div class="holo-section">
-        <div class="holo-section-title">CAPAIAN WEEKLY SMT VS TARGET WEEKLY</div>
-        <div class="holo-weeks-grid">${weekRowsHtml}</div>
-      </div>
+      <div class="holo-section-title">Capaian Weekly SMT (DATA AKUN) vs Target Weekly (C–H)</div>
+      <table class="week-table">
+        <thead>
+          <tr>
+            <th>Minggu</th>
+            <th>Actual SMT</th>
+            <th>Target Wk</th>
+            <th>% Capai</th>
+          </tr>
+        </thead>
+        <tbody>${weekRowsHtml}</tbody>
+      </table>
     `;
   }
 
-  /**
-   * Render Info Akun MGR:
-   * - Target Store & MTD Capaian Store
-   * - Total Actual SMT yang memenuhi STD (tgl 1 s.d. akhir bulan)
-   * - Total Actual SMT yang mencapai di setiap Weekly (tertinggi ke terendah)
-   * - Total Actual SMT yang mencapai 80% Furniture, 20% Accessoris ("Tercapai" / "Belum Tercapai")
-   */
   function renderMgrInfoPanel() {
     if (!els.mgrPanel) return;
-    const mgr = state.world && state.world.mgrSummary;
-    if (!mgr) {
-      els.mgrPanel.innerHTML = `<div class="holo-empty">Memuat ringkasan Akun MGR...</div>`;
-      return;
-    }
+    const mgr = (state.world && state.world.mgrSummary) || {};
+    const ranking = mgr.weeklyRanking || [];
 
-    const weeklyRankHtml = (mgr.weeklyRanking || []).map((w, idx) => `
-      <div class="mgr-rank-row">
-        <div>
-          <strong>#${idx + 1} ${w.weekLabel}</strong>
-          <div class="mgr-muted">Actual Weekly: ${formatIdr(w.totalActualWeek)} / Target: ${formatIdr(w.totalTargetWeek)}</div>
-        </div>
-        <div class="mgr-count-pill">${w.achievedCount} / ${w.totalSmt} SMT</div>
-      </div>
-    `).join('');
-
-    const status8020Html = (mgr.smt8020StatusList || []).map((item) => {
-      const isOk = item.status === 'Tercapai';
-      return `
-        <div class="mgr-8020-row">
-          <div>
-            <strong>${item.name}</strong>
-            <div class="mgr-muted">Furn: ${item.furnitureShare}% (${formatIdr(item.furniture)}) • Acc: ${item.accessorisShare}% (${formatIdr(item.accessoris)})</div>
+    const rankHtml = ranking.length
+      ? ranking.map(item => `
+          <div class="rank-row">
+            <span><strong>#${item.rank} — ${escapeHtml(item.label)}</strong></span>
+            <span><strong>${formatIdr(item.actual)}</strong></span>
           </div>
-          <span class="${isOk ? 'status-tercapai' : 'status-belum'}">${item.status}</span>
-        </div>
-      `;
-    }).join('');
+        `).join('')
+      : `<div class="empty-note">Belum ada data ranking weekly.</div>`;
 
     els.mgrPanel.innerHTML = `
       <div class="holo-header">
         <div>
-          <div class="holo-tag">RINGKASAN INFO AKUN MGR</div>
-          <h3 class="holo-title">Performa Store & Tim SMT</h3>
+          <div class="holo-tag">Info Akun MGR</div>
+          <div class="holo-title">${escapeHtml(mgr.mgrName || 'Account MGR')}</div>
+          <div class="holo-sub">Periode: ${escapeHtml(mgr.periodLabel || 'Tgl 1 s.d. Akhir Bulan')}</div>
+        </div>
+        <span class="${mgr.is8020Achieved ? 'badge-ok' : 'badge-warn'}">
+          ${escapeHtml(mgr.composition8020Status || 'Belum tercapai')}
+        </span>
+      </div>
+
+      <div class="holo-section-title">Performa Store &amp; Standar Bulanan</div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Target Store</div>
+          <div class="kpi-value">${formatIdr(mgr.targetStore)}</div>
+          <div class="kpi-sub">Target Bulanan</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">MTD Capaian Store</div>
+          <div class="kpi-value">${formatIdr(mgr.mtdCapaianStore)}</div>
+          <div class="kpi-sub">Capaian: ${formatPct(mgr.mtdAchievementPct)}</div>
         </div>
       </div>
 
-      <div class="holo-kpi-grid">
-        <div class="holo-kpi">
-          <span class="kpi-label">TARGET STORE</span>
-          <strong class="kpi-val">${formatIdr(mgr.targetStore)}</strong>
+      <div class="kpi-grid" style="margin-top:8px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Actual SMT (Tgl 1–Akhir Bulan)</div>
+          <div class="kpi-value">${formatIdr(mgr.totalActualSmtStandard)}</div>
+          <div class="kpi-sub">${escapeHtml(mgr.monthlyStandardStatus || '')}</div>
         </div>
-        <div class="holo-kpi">
-          <span class="kpi-label">MTD CAPAIAN STORE</span>
-          <strong class="kpi-val">${formatIdr(mgr.mtdStore)} (${formatPct(mgr.storeAchPct)})</strong>
-        </div>
-        <div class="holo-kpi">
-          <span class="kpi-label">SMT MEMENUHI STD</span>
-          <strong class="kpi-val">${mgr.totalSmtMeetStd} / ${mgr.totalSmtCount} SMT</strong>
-        </div>
-        <div class="holo-kpi">
-          <span class="kpi-label">CAPAI 80% FURN / 20% ACC</span>
-          <strong class="kpi-val">${mgr.achieved8020Count} / ${mgr.totalSmtCount} SMT Tercapai</strong>
+        <div class="kpi-card">
+          <div class="kpi-label">Komposisi 80% Furniture &amp; 20% Accessoris</div>
+          <div class="kpi-value">${escapeHtml(mgr.composition8020Status || 'Belum tercapai')}</div>
+          <div class="kpi-sub">Furn: ${formatPct(mgr.furniturePct)} • Acc: ${formatPct(mgr.accessorisPct)}</div>
         </div>
       </div>
 
-      <div class="holo-note">${mgr.dailyHistoryNote || ''}</div>
-
-      <div class="holo-section">
-        <div class="holo-section-title">ACTUAL SMT MENCAPAI WEEKLY (TERTINGGI KE TERENDAH)</div>
-        <div class="mgr-list">${weeklyRankHtml}</div>
-      </div>
-
-      <div class="holo-section">
-        <div class="holo-section-title">INDIKATOR 80% FURNITURE & 20% ACCESSORIS PER SMT</div>
-        <div class="mgr-list">${status8020Html}</div>
+      <div class="holo-section-title">Total Actual SMT per Weekly (Tertinggi ke Terendah)</div>
+      <div class="rank-list">
+        ${rankHtml}
       </div>
     `;
   }
 
   function renderActiveView() {
-    renderSmtHologramPanel();
-    renderMgrInfoPanel();
+    if (state.viewRole === 'mgr') {
+      renderMgrInfoPanel();
+    } else {
+      renderSmtHologramPanel();
+    }
+  }
+
+  function getFallbackWorld() {
+    const sampleSmt = [
+      {
+        nik: 'SMT-001',
+        namaSmt: 'SMT Alpha J370',
+        dept: 'SMT',
+        furnipro: 42,
+        furniproTarget: 40,
+        commser: 1150000,
+        commserTarget: 1000000,
+        furniture: 160000000,
+        accessoris: 40000000,
+        totalActualSmt: 200000000,
+        totalTargetWeekly: 180000000,
+        furnitureRatio: 80,
+        accessorisRatio: 20,
+        meets8020: true,
+        weeklyActuals: [
+          { week: 1, label: 'Week 1', actual: 32000000, target: 30000000, achievementPct: 106.7 },
+          { week: 2, label: 'Week 2', actual: 41000000, target: 30000000, achievementPct: 136.7 },
+          { week: 3, label: 'Week 3', actual: 38000000, target: 30000000, achievementPct: 126.7 },
+          { week: 4, label: 'Week 4', actual: 45000000, target: 30000000, achievementPct: 150.0 },
+          { week: 5, label: 'Week 5', actual: 26000000, target: 30000000, achievementPct: 86.7 },
+          { week: 6, label: 'Week 6', actual: 18000000, target: 30000000, achievementPct: 60.0 }
+        ]
+      }
+    ];
+
+    return {
+      smtList: sampleSmt,
+      smtTargets: [
+        { rowNumber: 3, label: 'Target SMT Tier 1', targetValue: 150000000 },
+        { rowNumber: 4, label: 'Target SMT Tier 2', targetValue: 200000000 },
+        { rowNumber: 5, label: 'Target SMT Tier 3', targetValue: 250000000 },
+        { rowNumber: 6, label: 'Target SMT Tier 4', targetValue: 300000000 }
+      ],
+      mgrSummary: {
+        mgrName: 'Manager J370',
+        periodLabel: '01 - Akhir Bulan Berjalan',
+        targetStore: 1200000000,
+        mtdCapaianStore: 985000000,
+        mtdAchievementPct: 82.1,
+        totalActualSmtStandard: 200000000,
+        monthlyStandardStatus: 'Memenuhi Standar',
+        furniturePct: 80,
+        accessorisPct: 20,
+        composition8020Status: 'Tercapai',
+        is8020Achieved: true,
+        weeklyRanking: [
+          { rank: 1, week: 4, label: 'Week 4', actual: 45000000 },
+          { rank: 2, week: 2, label: 'Week 2', actual: 41000000 },
+          { rank: 3, week: 3, label: 'Week 3', actual: 38000000 },
+          { rank: 4, week: 1, label: 'Week 1', actual: 32000000 },
+          { rank: 5, week: 5, label: 'Week 5', actual: 26000000 },
+          { rank: 6, week: 6, label: 'Week 6', actual: 18000000 }
+        ]
+      },
+      creations: [
+        { id: 'pusat-informasi-j370', nik: 'HUB-J370', name: 'Pusat Informasi J370', type: 'hub' },
+        { id: 'smt-building-SMT-001', nik: 'SMT-001', name: 'SMT Alpha J370', type: 'smt', smtAccount: sampleSmt[0] }
+      ]
+    };
   }
 
   async function loadWorldData() {
-    if (els.statusBadge) {
-      els.statusBadge.textContent = 'Sinkronisasi...';
-    }
-    try {
-      const res = await fetch(`${APPS_SCRIPT_URL}?mode=world&t=${Date.now()}`, { cache: 'no-store' });
-      const data = await res.json();
-      if (!data || data.ok === false) {
-        throw new Error((data && data.error) || 'Gagal memuat payload');
-      }
+    if (els.statusBadge) els.statusBadge.textContent = 'Menyinkronkan data sheet...';
 
-      state.world = data;
-      populateSmtDropdown(data.smtList || []);
-      if (!state.selectedSmt && (data.smtList || []).length > 0) {
-        state.selectedSmt = data.smtList[0];
-      } else if (state.selectedSmt) {
-        const updated = (data.smtList || []).find(s => String(s.nik) === String(state.selectedSmt.nik));
-        state.selectedSmt = updated || (data.smtList && data.smtList[0]) || null;
-      }
-
-      engine.applyWorldSnapshot(data);
+    const hasValidUrl = APPS_SCRIPT_URL && !APPS_SCRIPT_URL.includes('AKfycbx_PLACEHOLDER');
+    if (!hasValidUrl) {
+      state.world = getFallbackWorld();
+      engine.applyWorldSnapshot(state.world);
+      populateSmtDropdown(state.world.smtList);
       renderActiveView();
+      if (els.statusBadge) els.statusBadge.textContent = 'Mode Pratinjau Lokal (Atur URL Apps Script)';
+      return;
+    }
 
+    try {
+      const resp = await fetch(`${APPS_SCRIPT_URL}?mode=world&_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await resp.json();
+      if (!data || data.ok === false) {
+        throw new Error((data && data.error) || 'Gagal mengambil data dari Apps Script');
+      }
+      state.world = data;
+      engine.applyWorldSnapshot(data);
+      populateSmtDropdown(data.smtList || []);
+      renderActiveView();
       if (els.statusBadge) {
-        els.statusBadge.textContent = `Live • ${new Date().toLocaleTimeString('id-ID')}`;
+        els.statusBadge.textContent = 'Sinkron: ' + new Date().toLocaleTimeString('id-ID');
       }
     } catch (err) {
-      console.error('Load world error:', err);
-      if (els.statusBadge) {
-        els.statusBadge.textContent = 'Offline / Fallback';
+      if (!state.world) {
+        state.world = getFallbackWorld();
+        engine.applyWorldSnapshot(state.world);
+        populateSmtDropdown(state.world.smtList);
       }
       renderActiveView();
+      if (els.statusBadge) {
+        els.statusBadge.textContent = 'Offline / Fallback: ' + (err && err.message ? err.message : 'Error');
+      }
     }
   }
 
   if (els.smtSelect) {
-    els.smtSelect.addEventListener('change', (e) => selectSmt(e.target.value));
+    els.smtSelect.addEventListener('change', (e) => {
+      switchRole('smt');
+      selectSmt(e.target.value);
+    });
   }
+
   if (els.roleToggleBtn) {
     els.roleToggleBtn.addEventListener('click', () => {
       switchRole(state.viewRole === 'smt' ? 'mgr' : 'smt');
     });
   }
+
   if (els.refreshBtn) {
     els.refreshBtn.addEventListener('click', () => loadWorldData());
   }
