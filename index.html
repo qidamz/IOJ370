@@ -3,207 +3,241 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Island of J370 — Dashboard SMT & Info Akun MGR</title>
+  <title>ISLAND OF J370</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+    }
+    html,
     body {
-      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #07111e;
-      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
-      height: 100vh;
-      width: 100vw;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
     }
-    #app-shell {
-      position: relative;
+    #canvas-container {
+      position: fixed;
+      inset: 0;
       width: 100%;
       height: 100%;
+      z-index: 1;
     }
-    #island-canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      cursor: grab;
+    .hidden {
+      display: none !important;
     }
-    .top-bar {
-      position: absolute;
-      top: 14px;
-      left: 14px;
+    #announcement-banner {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(125, 211, 252, 0.5);
+      color: #e0f2fe;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      max-width: 92vw;
+      text-align: center;
+    }
+    #smt-hologram-panel {
+      position: fixed;
       right: 14px;
+      bottom: 14px;
+      width: min(420px, calc(100vw - 28px));
+      max-height: 76vh;
+      overflow-y: auto;
+      z-index: 30;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .j370-holo-header {
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
       align-items: center;
       justify-content: space-between;
-      z-index: 20;
-      pointer-events: none;
-    }
-    .top-group {
-      display: flex;
-      flex-wrap: wrap;
       gap: 8px;
-      align-items: center;
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      padding: 8px 12px;
-      border-radius: 12px;
-      pointer-events: auto;
+      margin-bottom: 10px;
     }
-    select, button {
-      background: #1e293b;
-      color: #f8fafc;
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      border-radius: 8px;
+    .j370-holo-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .j370-holo-tabs button {
+      flex: 1;
       padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
       font-size: 12px;
       cursor: pointer;
     }
-    button:hover { background: #334155; }
-    #sync-status {
-      font-size: 11px;
-      color: #38bdf8;
-      font-weight: 600;
-    }
-    .side-panel {
-      position: absolute;
-      top: 72px;
-      right: 14px;
-      bottom: 14px;
-      width: 410px;
-      max-width: calc(100vw - 28px);
-      overflow-y: auto;
-      background: rgba(15, 23, 42, 0.88);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 14px;
-      padding: 14px;
-      z-index: 20;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    }
-    .holo-tag {
-      font-size: 10px;
-      letter-spacing: 0.08em;
-      color: #38bdf8;
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-    .holo-title { font-size: 16px; font-weight: 700; margin-top: 2px; }
-    .holo-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
-    .holo-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-      padding-bottom: 10px;
-      margin-bottom: 12px;
-    }
-    .holo-section-title {
-      font-size: 11px;
-      font-weight: 700;
-      color: #cbd5e1;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin: 12px 0 6px;
-    }
-    .kpi-grid {
+    .j370-holo-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
+      margin-bottom: 10px;
     }
-    .kpi-card {
-      background: rgba(30, 41, 59, 0.72);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      border-radius: 10px;
-      padding: 9px 10px;
+    .j370-holo-card {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 12px;
+      line-height: 1.4;
     }
-    .kpi-label { font-size: 10px; color: #94a3b8; }
-    .kpi-value { font-size: 13px; font-weight: 700; margin-top: 2px; color: #f8fafc; }
-    .kpi-sub { font-size: 10px; color: #38bdf8; margin-top: 2px; }
-    .week-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 11px;
-      margin-top: 4px;
+    .j370-holo-badge {
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(14, 116, 144, 0.35);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      margin-bottom: 10px;
     }
-    .week-table th, .week-table td {
-      padding: 6px 6px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-      text-align: left;
-    }
-    .week-table th { color: #94a3b8; font-weight: 600; }
-    .badge-ok {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 700;
-      background: rgba(34, 197, 94, 0.2);
-      color: #4ade80;
-      border: 1px solid rgba(74, 222, 128, 0.4);
-    }
-    .badge-warn {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 700;
-      background: rgba(245, 158, 11, 0.2);
-      color: #fbbf24;
-      border: 1px solid rgba(251, 191, 36, 0.4);
-    }
-    .rank-list {
+    .j370-weeks-list {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      margin-top: 4px;
+      font-size: 12px;
     }
-    .rank-row {
+    .j370-week-row {
+      display: grid;
+      grid-template-columns: 64px 1fr 1fr 64px;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.65);
+    }
+    dialog {
+      background: rgba(15, 23, 42, 0.96);
+      color: #f8fafc;
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      border-radius: 14px;
+      padding: 16px;
+      width: min(560px, calc(100vw - 24px));
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+    dialog::backdrop {
+      background: rgba(2, 6, 23, 0.65);
+    }
+    .j370-hologram-banner {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(8, 47, 73, 0.65);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      margin-bottom: 12px;
+    }
+    .j370-holo-photo,
+    .j370-holo-avatar-placeholder {
+      width: 64px;
+      height: 64px;
+      border-radius: 10px;
+      object-fit: cover;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(14, 165, 233, 0.25);
+      border: 1px solid rgba(125, 211, 252, 0.6);
+      font-weight: 700;
+    }
+    .j370-holo-tag {
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: #7dd3fc;
+      font-weight: 700;
+    }
+    .j370-mgr-section {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+      font-size: 12px;
+    }
+    .j370-mgr-row,
+    .j370-mgr-week-block,
+    .j370-mix-row {
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(30, 41, 59, 0.72);
+      margin-top: 6px;
+    }
+    .j370-mix-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: rgba(30, 41, 59, 0.65);
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      border-radius: 8px;
-      padding: 7px 10px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .j370-status-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
       font-size: 11px;
     }
-    .empty-note {
-      font-size: 11px;
-      color: #94a3b8;
-      padding: 8px 0;
+    .j370-status-pill.is-achieved {
+      background: rgba(22, 163, 74, 0.25);
+      color: #86efac;
+    }
+    .j370-status-pill.is-pending {
+      background: rgba(217, 119, 6, 0.25);
+      color: #fcd34d;
     }
   </style>
 </head>
 <body>
-  <div id="app-shell">
-    <canvas id="island-canvas"></canvas>
+  <div id="canvas-container"></div>
 
-    <div class="top-bar">
-      <div class="top-group">
-        <span class="holo-tag">Island of J370</span>
-        <select id="smt-selector" aria-label="Pilih Akun SMT">
-          <option value="">Memuat daftar SMT...</option>
-        </select>
-        <button id="toggle-role-btn" type="button">Mode: Hologram Data SMT (Klik untuk Info MGR)</button>
-        <button id="refresh-data-btn" type="button">Sinkronkan Sheet</button>
+  <div id="announcement-banner" class="hidden"></div>
+
+  <aside id="smt-hologram-panel" class="hidden" data-open="false">
+    <div class="j370-holo-header">
+      <div>
+        <div style="font-size:11px;color:#7dd3fc;">3D HOLOGRAM · API_MASTER</div>
+        <h3 class="hologram-title" data-hologram-title style="margin:2px 0 0;font-size:16px;">Detail SMT</h3>
       </div>
-      <div class="top-group">
-        <span id="sync-status">Menyiapkan data...</span>
-      </div>
+      <button type="button" data-close-hologram aria-label="Tutup">✕</button>
+    </div>
+    <div class="j370-holo-tabs">
+      <button type="button" data-hologram-tab="sales">Profil &amp; Sales (W1–W6)</button>
+      <button type="button" data-hologram-tab="target_dept">Target &amp; Dept</button>
+    </div>
+    <div class="hologram-body" data-hologram-body></div>
+  </aside>
+
+  <dialog id="info-center-dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;">Pusat Info J370</h3>
+      <button type="button" onclick="document.getElementById('info-center-dialog').close()">Tutup</button>
     </div>
 
-    <aside id="smt-hologram-panel" class="side-panel"></aside>
-    <aside id="mgr-info-panel" class="side-panel" style="display: none;"></aside>
-  </div>
+    <div data-top-smt-hologram></div>
 
-  <script>
-    window.__ISLAND_J370_CONFIG__ = {
-      appsScriptUrl: window.__APPS_SCRIPT_URL__ || 'https://script.google.com/macros/s/AKfycbx_PLACEHOLDER/exec'
-    };
-  </script>
-  <script src="meadow_engine.js"></script>
-  <script src="app_3.js"></script>
+    <div class="j370-mgr-section">
+      <strong>Resume Akun Manager</strong>
+      <div class="j370-mgr-row">
+        <div>Target Store: <strong id="mgr-target-store" data-mgr-target-store>Rp 0</strong></div>
+        <div>MTD Capaian Store: <strong id="mgr-mtd-capaian" data-mgr-mtd-capaian>Rp 0 (0.0%)</strong></div>
+      </div>
+      <div id="mgr-monthly-std" data-mgr-monthly-std></div>
+      <div id="mgr-weekly-ranking" data-mgr-weekly-ranking></div>
+      <div id="mgr-mix-8020" data-mgr-mix-8020></div>
+    </div>
+  </dialog>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="./meadow_engine.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
