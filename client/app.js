@@ -2,6 +2,9 @@ import { createMeadowWorldEngine } from "./voxel/meadow_engine.js";
 import { createCharacterBuilderController } from "./character_builder.js";
 import { createMultiplayerClient } from "./multiplayer_client.js";
 
+const APPS_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbwQq-gfseaXmeOeudaq6xeTbx31Uf9Bv3UuANQW6p3aa_S4cl0aoM3vb4m6TRt_wQtuYA/exec";
+
 const urlParams = new URLSearchParams(location.search);
 const isOgCapture = urlParams.get("og") === "1";
 if (isOgCapture) {
@@ -225,6 +228,42 @@ function buildVisitorHeaders(extra = {}) {
   return headers;
 }
 window.__geminIslandVisitorHeaders = buildVisitorHeaders;
+
+async function callBackendApi(restPath, actionName, { method = "GET", body = null, token = "" } = {}) {
+  if (APPS_SCRIPT_URL) {
+    if (method === "GET") {
+      const sep = APPS_SCRIPT_URL.indexOf("?") === -1 ? "?" : "&";
+      const url = `${APPS_SCRIPT_URL}${sep}action=${encodeURIComponent(actionName)}&route=${encodeURIComponent(restPath)}`;
+      const res = await fetch(url);
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok && data?.ok !== false, status: res.status, data };
+    }
+    const payload = Object.assign({}, body || {}, {
+      action: actionName,
+      route: restPath,
+      token: token || "",
+    });
+    const res = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "content-type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data?.ok !== false, status: res.status, data };
+  }
+
+  const headers = buildVisitorHeaders({
+    ...(body ? { "content-type": "application/json", "x-meadow-client": "1" } : {}),
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  });
+  const res = await fetch(restPath, {
+    method,
+    headers,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
 
 function showToast(text, durationMs = 3800) {
   if (!text || isOgCapture || !weaveToast) return;
@@ -1169,16 +1208,11 @@ gateSmtForm?.addEventListener("submit", async (e) => {
     gateSmtSubmitBtn.textContent = "Memeriksa Akun SMT...";
   }
   try {
-    const res = await fetch("/api/smt/login", {
+    const { ok, data } = await callBackendApi("/api/smt/login", "smt_login", {
       method: "POST",
-      headers: buildVisitorHeaders({
-        "content-type": "application/json",
-        "x-meadow-client": "1",
-      }),
-      body: JSON.stringify({ username, password }),
+      body: { username, password },
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok || !data?.token) {
+    if (!ok || !data?.ok || !data?.token) {
       showGateSmtError(data?.error || "Username NAMA SMT atau NIK tidak sesuai.");
       return;
     }
@@ -1213,22 +1247,18 @@ gateManagerForm?.addEventListener("submit", async (e) => {
   }
   const setupNeeded = Boolean(worldData?.managerSetupRequired);
   const endpoint = setupNeeded ? "/api/manager/setup" : "/api/manager/login";
+  const actionName = setupNeeded ? "manager_setup" : "manager_login";
   showGateManagerError("");
   if (gateManagerSubmitBtn) {
     gateManagerSubmitBtn.disabled = true;
     gateManagerSubmitBtn.textContent = setupNeeded ? "Menyimpan Passcode..." : "Memeriksa...";
   }
   try {
-    const res = await fetch(endpoint, {
+    const { ok, data } = await callBackendApi(endpoint, actionName, {
       method: "POST",
-      headers: buildVisitorHeaders({
-        "content-type": "application/json",
-        "x-meadow-client": "1",
-      }),
-      body: JSON.stringify({ username, passcode }),
+      body: { username, passcode },
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok || !data?.token) {
+    if (!ok || !data?.ok || !data?.token) {
       showGateManagerError(data?.error || "Username atau Passcode Manager tidak sesuai.");
       return;
     }
@@ -1422,16 +1452,11 @@ smtLoginForm?.addEventListener("submit", async (e) => {
     smtLoginSubmitBtn.textContent = "Memeriksa...";
   }
   try {
-    const res = await fetch("/api/smt/login", {
+    const { ok, data } = await callBackendApi("/api/smt/login", "smt_login", {
       method: "POST",
-      headers: buildVisitorHeaders({
-        "content-type": "application/json",
-        "x-meadow-client": "1",
-      }),
-      body: JSON.stringify({ username, password }),
+      body: { username, password },
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok || !data?.token) {
+    if (!ok || !data?.ok || !data?.token) {
       showLoginError(data?.error || "Username NAMA SMT atau NIK tidak sesuai.");
       return;
     }
@@ -1491,24 +1516,19 @@ characterBuilder = createCharacterBuilderController({
     }
 
     try {
-      const res = await fetch("/api/smt/avatar", {
+      const { ok, status, data } = await callBackendApi("/api/smt/avatar", "save_avatar", {
         method: "POST",
-        headers: buildVisitorHeaders({
-          "content-type": "application/json",
-          "x-meadow-client": "1",
-          authorization: `Bearer ${smtAuthSession.token}`,
-        }),
-        body: JSON.stringify({ avatar: app }),
+        token: smtAuthSession.token,
+        body: { avatar: app },
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) {
+      if (status === 401 || String(data?.error || "").toLowerCase().includes("sesi berakhir")) {
         smtAuthSession = null;
         syncAuthButtonUI();
         showToast(data?.error || "Sesi berakhir, silakan masuk kembali.");
         openAuthGate({ showCharStep: false });
         return false;
       }
-      if (!res.ok || !data?.ok) {
+      if (!ok || !data?.ok) {
         showToast(data?.error || "Gagal menyimpan karakter.");
         return false;
       }
@@ -1609,17 +1629,12 @@ infoManagerForm?.addEventListener("submit", async (e) => {
     mgrAnnSaveBtn.textContent = "Menyimpan...";
   }
   try {
-    const res = await fetch("/api/announcement", {
+    const { ok, data } = await callBackendApi("/api/announcement", "announcement", {
       method: "POST",
-      headers: buildVisitorHeaders({
-        "content-type": "application/json",
-        "x-meadow-client": "1",
-        authorization: `Bearer ${smtAuthSession.token}`,
-      }),
-      body: JSON.stringify({ title, message, gatherRequired }),
+      token: smtAuthSession.token,
+      body: { title, message, gatherRequired },
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok) {
+    if (!ok || !data?.ok) {
       showMgrAnnError(data?.error || "Gagal menyimpan pengumuman.");
       return;
     }
@@ -1652,17 +1667,12 @@ mgrAnnClearBtn?.addEventListener("click", async () => {
   showMgrAnnError("");
   mgrAnnClearBtn.disabled = true;
   try {
-    const res = await fetch("/api/announcement", {
+    const { ok, data } = await callBackendApi("/api/announcement", "announcement", {
       method: "POST",
-      headers: buildVisitorHeaders({
-        "content-type": "application/json",
-        "x-meadow-client": "1",
-        authorization: `Bearer ${smtAuthSession.token}`,
-      }),
-      body: JSON.stringify({ action: "clear" }),
+      token: smtAuthSession.token,
+      body: { action: "clear", clear: true },
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok) {
+    if (!ok || !data?.ok) {
       showMgrAnnError(data?.error || "Gagal menghapus pengumuman.");
       return;
     }
@@ -1951,11 +1961,8 @@ window.__geminIslandMp = mpClient;
 
 async function fetchWorldSnapshot(isInitial = false) {
   try {
-    const res = await fetch("/api/world", {
-      headers: buildVisitorHeaders(),
-    });
-    if (res.ok) {
-      const next = await res.json();
+    const { ok, data: next } = await callBackendApi("/api/world", "world", { method: "GET" });
+    if (ok && next) {
       if (next?.visitorToken) storeVisitorToken(next.visitorToken);
       if (isInitial) {
         lastAnnouncementKey = getAnnouncementKey(next?.announcement || null);
