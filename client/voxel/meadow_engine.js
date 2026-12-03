@@ -384,7 +384,7 @@ function createContributorSignboard(maxAniso = 4) {
     ctx.font = "800 28px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("ISLAND OF J370", 256, 66);
+    ctx.fillText("GEMINISLAND", 256, 66);
 
     ctx.fillStyle = "#18211b";
     ctx.font = "800 104px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
@@ -392,7 +392,7 @@ function createContributorSignboard(maxAniso = 4) {
 
     ctx.fillStyle = "#267043";
     ctx.font = "800 26px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-    ctx.fillText("GEDUNG & AKUN SMT", 256, 220);
+    ctx.fillText("GEDUNG & KONTRIBUTOR", 256, 220);
 
     tex.needsUpdate = true;
   }
@@ -638,7 +638,7 @@ const SKY_BANNER_GLYPHS = {
 
 function createFloatingSkyBanner() {
   const group = new THREE.Group();
-  const text = "ISLAND OF J370";
+  const text = "GEMINISLAND";
   const voxScale = 0.5;
   const letterGapCols = 1.9;
   const spaceGapCols = 4.6;
@@ -682,7 +682,7 @@ function createFloatingSkyBanner() {
     for (let r = 0; r < hRows; r++) {
       const rowStr = rows[r];
       const vy = Math.round(yOff + (hRows - 1 - r));
-      const isTopCap = r === 0 || (r > 0 && rows[r - 1] !== undefined);
+      const isTopCap = r === 0 || (r > 0 && rows[r - 1][c] !== '#');
       for (let c = 0; c < wCols; c++) {
         if (rowStr[c] !== "#") continue;
         const vx = Math.round(xOff + c);
@@ -4039,8 +4039,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       z: CITY_SIGN_POS[1],
       data: {
         id: "__city_sign__",
-        name: currentWorld?.islandTitle || "ISLAND OF J370",
-        description: `Papan utama ${currentWorld?.islandTitle || "ISLAND OF J370"} menampilkan ${n} gedung & akun SMT aktif.`,
+        name: currentWorld?.islandTitle || "GEMINISLAND",
+        description: `Papan utama ${currentWorld?.islandTitle || "GEMINISLAND"} menampilkan ${n} gedung & akun SMT aktif.`,
         behavior: {
           statusLine: `${n} Gedung & ${currentWorld?.villagers?.length ?? n} Akun SMT`,
         },
@@ -4081,7 +4081,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     rebuildSceneListsIfNeeded();
     if (fp.active) {
       const rect = canvas.getBoundingClientRect();
-      const locked = document.pointerLockElement === canvas;
+      const locked = fp.active && document.pointerLockElement === canvas;
       const ndcX = locked ? 0 : ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       const ndcY = locked ? 0 : -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
       raycaster.setFromCamera({ x: ndcX, y: ndcY }, fpCamera);
@@ -5045,11 +5045,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       const penInnerMouth = Math.abs(acrossVox) - openMouthHalfVox;
 
       if (penInnerMouth <= penOuterSide && penInnerMouth <= penOuterEnd) {
-        acrossVox = (acrossVox >= 0 ? 1 : -1) * openMouthHalfVox;
+        acrossVox = Math.sign(acrossVox || 1) * openMouthHalfVox;
       } else if (penOuterSide <= penOuterEnd) {
-        acrossVox = (acrossVox >= 0 ? 1 : -1) * maxAcross;
+        acrossVox = Math.sign(acrossVox || 1) * maxAcross;
       } else {
-        alongVox = (alongVox >= 0 ? 1 : -1) * maxAlong;
+        alongVox = Math.sign(alongVox || 1) * maxAlong;
       }
     }
 
@@ -5057,943 +5057,185 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     const outVoxZ = spec.troughAxis === "z" ? alongVox : acrossVox;
     const outLx = outVoxX * spec.voxSize;
     const outLz = outVoxZ * spec.voxSize;
-    return [
-      ent.x + outLx * cosY + outLz * sinY,
-      ent.z - outLx * sinY + outLz * cosY,
-    ];
+    return [ent.x + outLx * cosY + outLz * sinY, ent.z - outLx * sinY + outLz * cosY];
   }
 
-  function getWalkSurfaceHeight(px, pz, curFeetY) {
+  function getHalfpipeFloorHeight(ent, px, pz) {
+    const spec = getSkateHalfpipeSpec(ent);
+    const yaw = ent.yaw || 0;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const dx = px - ent.x;
+    const dz = pz - ent.z;
+    const lx = dx * cosY - dz * sinY;
+    const lz = dx * sinY + dz * cosY;
+
+    const voxX = lx / spec.voxSize;
+    const voxZ = lz / spec.voxSize;
+    const alongVox = spec.troughAxis === "z" ? voxZ : voxX;
+    const acrossVox = spec.troughAxis === "z" ? voxX : voxZ;
+
+    if (
+      Math.abs(alongVox) > spec.halfAlongVox + 0.35 ||
+      Math.abs(acrossVox) > spec.halfAcrossVox + 0.35
+    ) {
+      return null;
+    }
+
+    const baseY = ent.y || 0;
+    const floorY = baseY + spec.floorVoxY * spec.voxSize;
+    const deckY = baseY + spec.deckVoxY * spec.voxSize;
+    const absAcross = Math.abs(acrossVox);
+
+    if (absAcross <= spec.pipeRadiusVox) {
+      const normalized = absAcross / Math.max(1, spec.pipeRadiusVox);
+      const uBowl = Math.max(0, Math.min(1, 1 - Math.sqrt(Math.max(0, 1 - normalized * normalized))));
+      return floorY + (deckY - floorY) * uBowl;
+    }
+    return deckY;
+  }
+
+  function getWalkFloorHeight(px, pz) {
     let bestY = getIslandGroundHeight(px, pz);
     for (const ent of creationEntities.values()) {
       if (!isSkateHalfpipeEntity(ent)) continue;
-      const spec = getSkateHalfpipeSpec(ent);
-      const yaw = ent.yaw || 0;
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const dx = px - ent.x;
-      const dz = pz - ent.z;
-      const lx = dx * cosY - dz * sinY;
-      const lz = dx * sinY + dz * cosY;
-      const voxX = lx / spec.voxSize;
-      const voxZ = lz / spec.voxSize;
-      const alongVox = spec.troughAxis === "z" ? voxZ : voxX;
-      const acrossVox = spec.troughAxis === "z" ? voxX : voxZ;
-
-      if (
-        Math.abs(alongVox) > spec.halfAlongVox + 0.4 ||
-        Math.abs(acrossVox) > spec.halfAcrossVox + 0.2
-      ) {
-        continue;
-      }
-
-      const endRampT = Math.max(
-        0,
-        Math.min(1, (spec.halfAlongVox + 0.4 - Math.abs(alongVox)) / 0.8),
-      );
-      const endBlend = endRampT * endRampT * (3 - 2 * endRampT);
-
-      if (Math.abs(acrossVox) <= spec.pipeRadiusVox + 0.15) {
-        const r = spec.pipeRadiusVox;
-        const ax = Math.min(r, Math.abs(acrossVox));
-        const rampVoxY = Math.max(
-          spec.floorVoxY,
-          spec.deckVoxY - Math.sqrt(Math.max(0, r * r - ax * ax)),
-        );
-        const rawPipeY = Math.max(bestY, (ent.y || 0) + rampVoxY * spec.voxSize);
-        const blendedY = bestY + (rawPipeY - bestY) * endBlend;
-        if (blendedY > bestY) bestY = blendedY;
-      } else {
-        const deckY = (ent.y || 0) + spec.deckVoxY * spec.voxSize;
-        if ((curFeetY ?? bestY) >= deckY - 0.75 && deckY > bestY) {
-          bestY = deckY;
-        }
+      const h = getHalfpipeFloorHeight(ent, px, pz);
+      if (typeof h === "number" && h > bestY) {
+        bestY = h;
       }
     }
     return bestY;
   }
 
-  function isWalkPointClear(x, z, extraMargin = 0) {
-    if (getIslandInlandMargin(x, z) < -5.0 + extraMargin) return false;
-    if (Math.hypot(x - CITY_SIGN_POS[0], z - CITY_SIGN_POS[1]) < 1.85 + extraMargin) return false;
-    for (const pr of currentWorld?.props || []) {
-      if (pr.kind === "pond") {
-        if (Math.hypot(x - pr.x, z - pr.z) < (pr.radius || 6.6) + 0.25 + extraMargin) return false;
-      } else if (pr.kind === "bus_stop" || pr.kind === "bench" || pr.kind === "lamp_post") {
-        if (Math.hypot(x - pr.x, z - pr.z) < 0.48 + extraMargin) return false;
-      }
-    }
-    const baseFeetY = getIslandGroundHeight(x, z);
-    for (const ent of creationEntities.values()) {
-      if (ent.interactive?.allowWalkOver) continue;
-      if (isSkateHalfpipeEntity(ent)) {
-        const [hx, hz] = resolveHalfpipeCollision(ent, x, z, baseFeetY);
-        if (Math.hypot(hx - x, hz - z) > 0.02) return false;
-        continue;
-      }
-      if (ent.data.category === "building" || ent.data.behavior?.type === "landmark") {
-        const box = getBuildingTightBox(ent, 0.8);
-        const pushed = pushPointOutOfVehicleOBB(
-          x,
-          z,
-          0.34 + extraMargin,
-          ent.x,
-          ent.z,
-          ent.yaw || 0,
-          box.halfX,
-          box.halfZ,
-        );
-        if (pushed) return false;
-      }
-    }
-    return true;
-  }
+  function resolveWalkPosition(rawX, rawZ, curFeetY = 0) {
+    const playerRadius = 0.65;
+    let [x, z] = clampPointToIsland(rawX, rawZ, 2.2);
 
-  function resolveWalkPosition(rawX, rawZ, curFeetY = fp.feetY) {
-    let x = rawX;
-    let z = rawZ;
-
-    const pushOut = (ox, oz, minR) => {
+    const pushOutCircle = (ox, oz, clearR) => {
       const dx = x - ox;
       const dz = z - oz;
-      const d = Math.hypot(dx, dz);
-      if (d < minR) {
-        if (d > 1e-4) {
-          x = ox + (dx / d) * minR;
-          z = oz + (dz / d) * minR;
+      const dist = Math.hypot(dx, dz);
+      if (dist < clearR) {
+        const ang = dist > 0.001 ? Math.atan2(dz, dx) : 0.4;
+        x = ox + Math.cos(ang) * clearR;
+        z = oz + Math.sin(ang) * clearR;
+      }
+    };
+
+    const pushOutBuildingBox = (ent, pad = 0.55) => {
+      const box = getBuildingTightBox(ent, 0.72);
+      const yaw = ent.yaw || 0;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const dx = x - ent.x;
+      const dz = z - ent.z;
+      const lx = dx * cosY - dz * sinY;
+      const lz = dx * sinY + dz * cosY;
+      const hx = box.halfX + pad;
+      const hz = box.halfZ + pad;
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
+        const penX = hx - Math.abs(lx);
+        const penZ = hz - Math.abs(lz);
+        let outLx = lx;
+        let outLz = lz;
+        if (penX < penZ) {
+          outLx = (lx >= 0 ? 1 : -1) * hx;
         } else {
-          x = ox + minR;
+          outLz = (lz >= 0 ? 1 : -1) * hz;
         }
+        x = ent.x + outLx * cosY + outLz * sinY;
+        z = ent.z - outLx * sinY + outLz * cosY;
       }
     };
 
     for (let pass = 0; pass < 2; pass++) {
-      pushOut(CITY_SIGN_POS[0], CITY_SIGN_POS[1], 1.85);
-      for (const pr of currentWorld?.props || []) {
-        if (pr.kind === "pond") {
-          pushOut(pr.x, pr.z, (pr.radius || 6.6) + 0.25);
-        } else if (pr.kind === "bus_stop" || pr.kind === "bench" || pr.kind === "lamp_post") {
-          pushOut(pr.x, pr.z, 0.48);
-        }
-      }
+      pushOutCircle(CITY_SIGN_POS[0], CITY_SIGN_POS[1], 2.1 + playerRadius);
       for (const ent of creationEntities.values()) {
-        if (ent.interactive?.allowWalkOver) continue;
-        if (isSkateHalfpipeEntity(ent)) {
-          [x, z] = resolveHalfpipeCollision(ent, x, z, curFeetY);
-        } else if (ent.data.category === "building" || ent.data.behavior?.type === "landmark") {
-          const box = getBuildingTightBox(ent, 0.8);
-          const pushedBld = pushPointOutOfVehicleOBB(
+        if (ent.data.category === "aircraft" || ent.data.behavior?.type === "fly_circle") continue;
+        if (ent.data.category === "watercraft" || ent.data.behavior?.type === "water_float") continue;
+        if (ent.data.behavior?.type === "vehicle_route") {
+          const pushed = pushPointOutOfVehicleOBB(
             x,
             z,
-            0.34,
             ent.x,
             ent.z,
             ent.yaw || 0,
-            box.halfX,
-            box.halfZ,
+            ent.phys?.hw || 1.35,
+            ent.phys?.hl || 2.5,
+            playerRadius + 0.35,
           );
-          if (pushedBld) {
-            x = pushedBld[0];
-            z = pushedBld[1];
-          }
-        } else if (ent.data.behavior?.type === "vehicle_route") {
-          const pushedMain = pushPointOutOfVehicleOBB(
-            x,
-            z,
-            0.38,
-            ent.x,
-            ent.z,
-            ent.yaw || 0,
-            ent.phys?.hw || 0.92,
-            ent.phys?.hl || 2.1,
-          );
-          if (pushedMain) {
-            x = pushedMain[0];
-            z = pushedMain[1];
-          }
+          x = pushed.x;
+          z = pushed.z;
           if (ent.secondaryVehicle) {
             const sv = ent.secondaryVehicle;
             const pushedSec = pushPointOutOfVehicleOBB(
               x,
               z,
-              0.38,
               sv.x,
               sv.z,
               sv.yaw || 0,
-              sv.phys?.hw || 0.84,
-              sv.phys?.hl || 2.32,
+              sv.phys?.hw || 1.25,
+              sv.phys?.hl || 2.3,
+              playerRadius + 0.35,
             );
-            if (pushedSec) {
-              x = pushedSec[0];
-              z = pushedSec[1];
-            }
+            x = pushedSec.x;
+            z = pushedSec.z;
           }
+          continue;
+        }
+        if (isSkateHalfpipeEntity(ent)) {
+          [x, z] = resolveHalfpipeCollision(ent, x, z, curFeetY);
+          continue;
+        }
+        if (ent.data.category === "building" || ent.data.behavior?.type === "landmark") {
+          pushOutBuildingBox(ent, playerRadius);
+          continue;
+        }
+        const clearR = Math.max(1.3, (ent.footprintRadius || 2.2) * 0.65 + playerRadius);
+        pushOutCircle(ent.x, ent.z, clearR);
+      }
+      for (const pr of currentWorld?.props || []) {
+        if (pr.kind === "pond") {
+          pushOutCircle(pr.x, pr.z, (pr.radius || 6.4) + playerRadius * 0.5);
+        } else if (pr.kind === "tree") {
+          pushOutCircle(pr.x, pr.z, 1.15 + playerRadius);
         }
       }
-      for (const sc of perimeterScenery) {
-        if ((sc.isTree || sc.isCoastalRock) && !sc.blocked) {
-          pushOut(sc.x, sc.z, sc.isCoastalRock ? 0.85 : 0.52);
-        }
-      }
-      [x, z] = clampPointToIsland(x, z, -5.0);
+      [x, z] = clampPointToIsland(x, z, 2.2);
     }
     return [x, z];
   }
 
-  {
-    const [bootX, bootZ] = resolveWalkPosition(fp.x, fp.z, 0);
-    fp.x = bootX;
-    fp.z = bootZ;
-    fp.walkSurfaceY = getWalkSurfaceHeight(bootX, bootZ, 0);
-    fp.feetY = fp.walkSurfaceY;
-    fp.y = fp.feetY + FP_EYE_HEIGHT;
-    introSweep.walkX = bootX;
-    introSweep.walkZ = bootZ;
-    const bootYaw = Math.atan2(-(2.4 - bootX), -(-18.5 - bootZ));
-    introSweep.walkYaw = bootYaw;
-    fp.yaw = fp.goalYaw = bootYaw;
-  }
-
-  interiorSystem = createInteriorAndTransitSystem({
-    scene,
-    getCreationEntities: () => creationEntities,
-    getWorld: () => currentWorld,
-    resolveExteriorWalkPosition: resolveWalkPosition,
-  });
-
-  function syncLocalNameplate() {
-    if (!localNameplate) return;
-    if (!controlledAccount) {
-      localNameplate.visible = false;
-      return;
-    }
-    const label =
-      controlledAccount.role === "manager"
-        ? `MGR · ${controlledAccount.name || "J370"}`
-        : controlledAccount.name || "SMT";
-    localNameplate.userData?.setLabel?.(label);
-    localNameplate.position.y = computeNameplateHeight(localAppearance, 0.145);
-    localNameplate.visible = !ogMode && !fp.active;
-  }
-
-  function setLocalAppearance(nextAppearance) {
-    localAppearance = sanitizeAppearance(nextAppearance);
-    localAvatarRig.setAppearance(localAppearance);
-    syncLocalNameplate();
-    return { ...localAppearance };
-  }
-
-  function getLocalAppearance() {
-    return { ...localAppearance };
-  }
-
-  function setControlledAccount(accountInfo) {
-    controlledAccount = accountInfo
-      ? {
-          role: accountInfo.role === "manager" ? "manager" : "smt",
-          nik: String(accountInfo.nik || ""),
-          name: String(accountInfo.name || ""),
-          villagerId: accountInfo.villagerId || null,
-        }
-      : null;
-
-    for (const [vid, ag] of villagerAgents.entries()) {
-      ag.setControlledByLocal(Boolean(controlledAccount?.villagerId && vid === controlledAccount.villagerId));
-    }
-
-    if (controlledAccount) {
-      if (controlledAccount.villagerId && villagerAgents.has(controlledAccount.villagerId)) {
-        const ag = villagerAgents.get(controlledAccount.villagerId);
-        const [rx, rz] = resolveWalkPosition(ag.x, ag.z, 0);
-        fp.x = rx;
-        fp.z = rz;
-        fp.yaw = fp.goalYaw = ag.yaw - Math.PI;
-        if (selectedVillagerId === ag.id) {
-          clearCharacterSelection();
-        }
-      } else if (controlledAccount.role === "manager") {
-        const [rx, rz] = resolveWalkPosition(8.8, -2.0, 0);
-        fp.x = rx;
-        fp.z = rz;
-        fp.yaw = fp.goalYaw = Math.atan2(-(15.5 - rx), -(-2.0 - rz));
-      }
-      const gY = getWalkSurfaceHeight(fp.x, fp.z, 0);
-      fp.walkSurfaceY = gY;
-      fp.feetY = gY;
-      fp.y = gY + FP_EYE_HEIGHT;
-      if (!fp.active && !ogMode) {
-        focusOn(fp.x, fp.z, Math.max(1.45, cam.goalZoom));
-      }
-    }
-
-    syncLocalNameplate();
-    refreshInteractionTarget();
-  }
-
-  function focusPlazaAndInfoCenter() {
+  function enterFirstPersonAt(
+    wx,
+    wz,
+    lookYaw = null,
+    lookPitch = -0.02,
+    options = {},
+  ) {
+    if (ogMode) return;
     cancelIntroSweep();
-    const ang = (Math.random() - 0.5) * 1.4;
-    const gx = 7.8 + Math.cos(ang) * 1.8;
-    const gz = -2.0 + Math.sin(ang) * 1.8;
-    const [rx, rz] = resolveWalkPosition(gx, gz, fp.feetY);
+    if (interiorSystem?.isRiding?.()) {
+      hopOffCurrentVehicle();
+    }
+    const [rx, rz] = resolveWalkPosition(wx, wz, 0);
+    const gY = getWalkFloorHeight(rx, rz);
+    fp.active = true;
+    hasWalkedOnce = true;
     fp.x = rx;
     fp.z = rz;
-    const lookYaw = Math.atan2(-(15.5 - rx), -(-2.0 - rz));
-    fp.yaw = fp.goalYaw = lookYaw;
-    const gY = getWalkSurfaceHeight(rx, rz, fp.feetY);
-    fp.walkSurfaceY = gY;
     fp.feetY = gY;
     fp.y = gY + FP_EYE_HEIGHT;
-    if (fp.active) {
-      fpCamera.position.set(fp.x, fp.y, fp.z);
-      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-      fpCamera.updateMatrixWorld();
-    } else {
-      focusOn(10.5, -2.0, 1.55);
-    }
-    highlightedId = "pusat-informasi-j370";
-    refreshInteractionTarget();
-  }
-
-  function triggerLocalWave() {
-    waveTimer = 1.85;
-    callbacks.onLocalEmote?.("wave");
-    return true;
-  }
-
-  function getLocalMultiplayerPose() {
-    const room = interiorSystem.getCurrentRoomId();
-    const rideState = interiorSystem.getRidingState();
-    const seatPose = interiorSystem.isSitting() ? interiorSystem.getSeatPose() : null;
-    const mode = fp.active ? "walk" : "aerial";
-
-    if (room) {
-      const lx = seatPose ? seatPose.x : fp.localX;
-      const ly = seatPose ? seatPose.y : fp.localY;
-      const lz = seatPose ? seatPose.z : fp.localZ;
-      const anim = seatPose
-        ? "sit"
-        : fp.jumpY > 0.03
-          ? "jump"
-          : fp.horizSpeed > 5.8
-            ? "run"
-            : fp.horizSpeed > 0.35
-              ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
-      return {
-        mode: "walk",
-        x: lx,
-        y: ly,
-        z: lz,
-        yaw: fp.yaw,
-        pitch: fp.pitch,
-        vx: seatPose ? 0 : fp.vx,
-        vz: seatPose ? 0 : fp.vz,
-        anim,
-        ride: null,
-        seat: 0,
-        room,
-      };
-    }
-
-    if (fp.active && rideState) {
-      return {
-        mode: "walk",
-        x: fp.x,
-        y: fp.feetY,
-        z: fp.z,
-        yaw: fp.yaw,
-        pitch: fp.pitch,
-        vx: 0,
-        vz: 0,
-        anim: "ride",
-        ride: rideState.rideId,
-        seat: rideState.seat,
-        room: null,
-      };
-    }
-
-    if (fp.active && seatPose) {
-      const groundY = getIslandGroundHeight(seatPose.x, seatPose.z);
-      return {
-        mode: "walk",
-        x: seatPose.x,
-        y: groundY + seatPose.y,
-        z: seatPose.z,
-        yaw: fp.yaw,
-        pitch: fp.pitch,
-        vx: 0,
-        vz: 0,
-        anim: "sit",
-        ride: null,
-        seat: 0,
-        room: null,
-      };
-    }
-
-    if (fp.active) {
-      const anim =
-        fp.jumpY > 0.03
-          ? "jump"
-          : fp.horizSpeed > 6.4
-            ? "run"
-            : fp.horizSpeed > 0.35
-              ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
-      return {
-        mode: "walk",
-        x: fp.x,
-        y: fp.feetY,
-        z: fp.z,
-        yaw: fp.yaw,
-        pitch: fp.pitch,
-        vx: fp.vx,
-        vz: fp.vz,
-        anim,
-        ride: null,
-        seat: 0,
-        room: null,
-      };
-    }
-
-    const freeMoveThirdPerson = !fp.active && Boolean(controlledAccount);
-    if (freeMoveThirdPerson) {
-      const anim3p =
-        fp.jumpY > 0.03
-          ? "jump"
-          : fp.horizSpeed > 6.4
-            ? "run"
-            : fp.horizSpeed > 0.35
-              ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
-      return {
-        mode: "walk",
-        x: fp.x,
-        y: getWalkSurfaceHeight(fp.x, fp.z, fp.feetY) + fp.jumpY,
-        z: fp.z,
-        yaw: fp.yaw,
-        pitch: 0,
-        vx: fp.vx,
-        vz: fp.vz,
-        anim: anim3p,
-        ride: null,
-        seat: 0,
-        room: null,
-      };
-    }
-
-    return {
-      mode,
-      x: fp.x,
-      y: getWalkSurfaceHeight(fp.x, fp.z, fp.feetY),
-      z: fp.z,
-      yaw: fp.yaw,
-      pitch: 0,
-      vx: 0,
-      vz: 0,
-      anim: waveTimer > 0 ? "wave" : "idle",
-      ride: null,
-      seat: 0,
-      room: null,
-    };
-  }
-
-  function syncMultiplayerWelcome(playersOrMsg) {
-    const list = Array.isArray(playersOrMsg)
-      ? playersOrMsg
-      : Array.isArray(playersOrMsg?.players)
-        ? playersOrMsg.players
-        : [];
-    remotePlayers.clear();
-    for (const p of list) {
-      remotePlayers.upsertPeer(p);
-    }
-  }
-
-  function upsertRemotePlayer(player) {
-    return remotePlayers.upsertPeer(player);
-  }
-
-  function updateRemotePlayerPose(poseMsg) {
-    remotePlayers.updatePeerPose(poseMsg);
-  }
-
-  function updateRemotePlayerProfile(idOrMsg, name, appearance) {
-    remotePlayers.updatePeerProfile(idOrMsg, name, appearance);
-  }
-
-  function triggerRemotePlayerEmote(idOrMsg, kind) {
-    remotePlayers.triggerPeerEmote(idOrMsg, kind);
-  }
-
-  function removeRemotePlayer(idOrMsg) {
-    remotePlayers.removePeer(idOrMsg);
-  }
-
-  function getRemotePlayerCount() {
-    return remotePlayers.getPeerCount();
-  }
-
-  function refreshInteractionTarget() {
-    if (ogMode) {
-      activeInteractionTarget = null;
-      if (lastInteractionPromptKey !== "") {
-        lastInteractionPromptKey = "";
-        callbacks.onInteractionPromptChange?.(null);
-      }
-      return null;
-    }
-
-    const inside = interiorSystem.isInside();
-    let target = interiorSystem.findBestInteractionTarget({
-      fpActive: fp.active,
-      localX: fp.localX,
-      localY: fp.active && inside ? fp.y - INTERIOR_ORIGIN.y : FP_EYE_HEIGHT,
-      localZ: fp.localZ,
-      worldX: fp.x,
-      worldY: fp.y,
-      worldZ: fp.z,
-      yaw: fp.yaw,
-      pitch: fp.pitch,
-    });
-    if (!target && !inside) {
-      const infoEnt = creationEntities.get("pusat-informasi-j370");
-      if (infoEnt) {
-        const refX = fp.active || controlledAccount ? fp.x : cam.tx;
-        const refZ = fp.active || controlledAccount ? fp.z : cam.tz;
-        if (Math.hypot(refX - infoEnt.x, refZ - infoEnt.z) <= 11.5) {
-          target = {
-            kind: "info_center",
-            id: "pusat-informasi-j370",
-            label: "Buka Pusat Informasi J370",
-            keyHint: "E",
-            execute: () => {
-              callbacks.onOpenInfoCenter?.(infoEnt.data);
-              return { ok: true };
-            },
-          };
-        }
-      }
-    }
-    activeInteractionTarget = target || null;
-
-    const promptInfo = target
-      ? {
-          kind: target.kind,
-          id: target.id,
-          label: target.label,
-          keyHint: target.keyHint || "E",
-        }
-      : null;
-    const nextKey = promptInfo
-      ? `${promptInfo.kind}|${promptInfo.id}|${promptInfo.label}|${promptInfo.keyHint}`
-      : "";
-    if (nextKey !== lastInteractionPromptKey) {
-      lastInteractionPromptKey = nextKey;
-      callbacks.onInteractionPromptChange?.(promptInfo);
-    }
-    return promptInfo;
-  }
-
-  function getActiveInteractionPrompt() {
-    if (!activeInteractionTarget) return null;
-    return {
-      kind: activeInteractionTarget.kind,
-      id: activeInteractionTarget.id,
-      label: activeInteractionTarget.label,
-      keyHint: activeInteractionTarget.keyHint || "E",
-    };
-  }
-
-  function enterBuildingById(id) {
-    if (!id) return false;
-    const ent = ensureCreationBuilt(id);
-    if (ent?.data && !canEnterCreation(ent.data)) return false;
-
-    cancelIntroSweep("walk");
-    if (interiorSystem.isRiding()) {
-      hopOffCurrentVehicle();
-    } else if (interiorSystem.isSitting() && !interiorSystem.isInside()) {
-      const wake = interiorSystem.standUp();
-      if (wake?.ok && wake.pose && !wake.pose.isInterior) {
-        fp.x = wake.pose.x;
-        fp.z = wake.pose.z;
-      }
-    }
-
-    const res = interiorSystem.enterBuilding(id, {
-      x: fp.x,
-      z: fp.z,
-      yaw: fp.yaw,
-      pitch: fp.pitch,
-    });
-    if (!res?.ok || !res.spawnLocal) return false;
-
-    clearInteractiveHover();
-    callbacks.onHoverCreation?.(null, 0, 0, null);
-    pointerGesture = null;
-    activePointers.clear();
-    fpTouchLook = null;
-
-    fp.active = true;
-    hasWalkedOnce = true;
+    const yaw = typeof lookYaw === "number" ? lookYaw : fp.yaw;
+    fp.yaw = fp.goalYaw = yaw;
+    fp.pitch = fp.goalPitch = Math.max(FP_MIN_PITCH, Math.min(FP_MAX_PITCH, lookPitch));
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.jumpY = 0;
+    fp.jumpVy = 0;
+    fp.settleT = 1;
     dragMode = "walk";
-    fp.settleT = 1;
-    fp.localX = res.spawnLocal.x;
-    fp.localY = res.spawnLocal.y || 0;
-    fp.localZ = res.spawnLocal.z;
-    fp.yaw = fp.goalYaw = res.spawnLocal.yaw;
-    fp.pitch = fp.goalPitch = res.spawnLocal.pitch;
-    fp.vx = 0;
-    fp.vz = 0;
-    fp.jumpY = 0;
-    fp.jumpVy = 0;
-    fp.horizSpeed = 0;
-    fp.sprinting = false;
-    fp.y = INTERIOR_ORIGIN.y + fp.localY + FP_EYE_HEIGHT;
-
     localAvatarRig.setFirstPersonMode(true);
-    skyDome.visible = true;
-    skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
-    sun.intensity = 0.28;
-    hemi.intensity = 0.68;
-    fpCamera.position.set(
-      INTERIOR_ORIGIN.x + fp.localX,
-      fp.y,
-      INTERIOR_ORIGIN.z + fp.localZ,
-    );
-    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-    fpCamera.updateMatrixWorld();
-    syncComposerCamera(fpCamera);
-    canvas.style.cursor = idleCursor();
-    lastUnlockedFpMouse = null;
-    callbacks.onDragModeChange?.("walk");
-    callbacks.onInteriorChange?.({
-      roomId: res.roomId,
-      name: res.creation?.name || "",
-    });
-    refreshInteractionTarget();
-    requestWalkPointerLock();
-    return true;
-  }
-
-  function exitCurrentBuilding() {
-    if (!interiorSystem.isInside()) return false;
-    const res = interiorSystem.exitBuilding();
-    if (!res?.ok || !res.exteriorPose) return false;
-
-    clearInteractiveHover();
-    fp.x = res.exteriorPose.x;
-    fp.z = res.exteriorPose.z;
-    fp.yaw = fp.goalYaw = res.exteriorPose.yaw;
-    fp.pitch = fp.goalPitch = res.exteriorPose.pitch;
-    fp.vx = 0;
-    fp.vz = 0;
-    fp.jumpY = 0;
-    fp.jumpVy = 0;
-    fp.horizSpeed = 0;
-    fp.sprinting = false;
-    fp.settleT = 1;
-    const gY = getIslandGroundHeight(fp.x, fp.z);
-    fp.feetY = gY;
-    fp.y = gY + FP_EYE_HEIGHT;
-
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
-    if (fp.active) {
-      skyDome.visible = true;
-      skyDome.position.set(fp.x, 0, fp.z);
-      fpCamera.position.set(fp.x, fp.y, fp.z);
-      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-      fpCamera.updateMatrixWorld();
-    }
-    callbacks.onInteriorChange?.(null);
-    refreshInteractionTarget();
-    return true;
-  }
-
-  function boardVehicleById(rideId, preferredSeat = 0) {
-    if (!rideId) return false;
-    const baseId = String(rideId).replace(/#(?:sec|tram)$/, "");
-    ensureCreationBuilt(baseId);
-    cancelIntroSweep("walk");
-
-    const wasInside = interiorSystem.isInside();
-    const res = interiorSystem.boardVehicle(rideId, preferredSeat);
-    if (!res?.ok || !res.pose) return false;
-
-    if (wasInside) {
-      callbacks.onInteriorChange?.(null);
-    }
-    clearInteractiveHover();
-    callbacks.onHoverCreation?.(null, 0, 0, null);
-    pointerGesture = null;
-    activePointers.clear();
-    fpTouchLook = null;
-
-    fp.active = true;
-    hasWalkedOnce = true;
-    dragMode = "walk";
-    fp.settleT = 1;
-    fp.x = res.pose.x;
-    fp.z = res.pose.z;
-    fp.feetY = res.pose.y;
-    fp.y = res.pose.eyeY;
-    fp.yaw = fp.goalYaw = res.pose.yaw;
-    fp.pitch = fp.goalPitch = -0.03;
-    fp.vx = 0;
-    fp.vz = 0;
-    fp.jumpY = 0;
-    fp.jumpVy = 0;
-    fp.horizSpeed = 0;
-    fp.sprinting = false;
-
-    localAvatarRig.setFirstPersonMode(true);
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
-    skyDome.visible = true;
-    skyDome.position.set(fp.x, 0, fp.z);
-    fpCamera.position.set(res.pose.eyeX, res.pose.eyeY, res.pose.eyeZ);
-    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-    fpCamera.updateMatrixWorld();
-    syncComposerCamera(fpCamera);
-    canvas.style.cursor = idleCursor();
-    lastUnlockedFpMouse = null;
-
-    callbacks.onDragModeChange?.("walk");
-    refreshInteractionTarget();
-    requestWalkPointerLock();
-    return true;
-  }
-
-  function hopOffCurrentVehicle() {
-    if (!interiorSystem.isRiding()) return false;
-    const res = interiorSystem.hopOffVehicle();
-    if (!res?.ok || !res.exteriorPose) return false;
-
-    fp.x = res.exteriorPose.x;
-    fp.z = res.exteriorPose.z;
-    fp.yaw = fp.goalYaw = res.exteriorPose.yaw;
-    fp.pitch = fp.goalPitch = res.exteriorPose.pitch;
-    fp.vx = 0;
-    fp.vz = 0;
-    fp.jumpY = 0;
-    fp.jumpVy = 0;
-    fp.horizSpeed = 0;
-    fp.sprinting = false;
-    fp.settleT = 1;
-    const gY = getIslandGroundHeight(fp.x, fp.z);
-    fp.feetY = gY;
-    fp.y = gY + FP_EYE_HEIGHT;
-
-    if (fp.active) {
-      fpCamera.position.set(fp.x, fp.y, fp.z);
-      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-      fpCamera.updateMatrixWorld();
-    }
-    refreshInteractionTarget();
-    return true;
-  }
-
-  function triggerActiveInteraction() {
-    if (!activeInteractionTarget) {
-      refreshInteractionTarget();
-    }
-    const target = activeInteractionTarget;
-    if (!target) return false;
-
-    if (target.kind === "enter_building") {
-      return enterBuildingById(target.id);
-    }
-    if (target.kind === "exit_building") {
-      return exitCurrentBuilding();
-    }
-    if (target.kind === "board_vehicle") {
-      return boardVehicleById(target.id);
-    }
-    if (target.kind === "hop_off") {
-      return hopOffCurrentVehicle();
-    }
-    if (target.kind === "sit") {
-      const res = target.execute?.();
-      if (res?.ok && res.pose) {
-        if (res.pose.isInterior) {
-          fp.localX = res.pose.x;
-          fp.localY = res.pose.y;
-          fp.localZ = res.pose.z;
-          fp.y = res.pose.worldEyeY;
-        } else {
-          fp.x = res.pose.x;
-          fp.z = res.pose.z;
-          const gY = getIslandGroundHeight(res.pose.x, res.pose.z);
-          fp.feetY = gY + res.pose.y;
-          fp.y = gY + res.pose.eyeY;
-        }
-        fp.yaw = fp.goalYaw = res.pose.yaw;
-        fp.pitch = fp.goalPitch = -0.04;
-        fp.vx = 0;
-        fp.vz = 0;
-        fp.jumpY = 0;
-        fp.jumpVy = 0;
-        fp.horizSpeed = 0;
-      }
-      refreshInteractionTarget();
-      return Boolean(res?.ok);
-    }
-    if (target.kind === "stand_up") {
-      const res = interiorSystem.standUp();
-      if (res?.ok && res.pose) {
-        if (res.pose.isInterior) {
-          fp.localX = res.pose.x;
-          fp.localY = 0;
-          fp.localZ = res.pose.z;
-          fp.y = INTERIOR_ORIGIN.y + FP_EYE_HEIGHT;
-        } else {
-          fp.x = res.pose.x;
-          fp.z = res.pose.z;
-          const gY = getWalkSurfaceHeight(res.pose.x, res.pose.z, fp.feetY);
-          fp.walkSurfaceY = gY;
-          fp.feetY = gY;
-          fp.y = gY + FP_EYE_HEIGHT;
-        }
-        fp.vx = 0;
-        fp.vz = 0;
-        fp.jumpY = 0;
-        fp.jumpVy = 0;
-        fp.horizSpeed = 0;
-      }
-      refreshInteractionTarget();
-      return Boolean(res?.ok);
-    }
-    if (target.kind === "interactive_creation") {
-      const res = target.execute?.();
-      if (res?.creation) {
-        highlightedId = res.creation.id;
-        if (res.message) {
-          callbacks.onInteractiveEvent?.(res.creation, res.message);
-        }
-      }
-      refreshInteractionTarget();
-      return Boolean(res?.ok);
-    }
-
-    const res = target.execute?.();
-    refreshInteractionTarget();
-    return Boolean(res?.ok ?? true);
-  }
-
-  function placeFirstPersonNear(targetX, targetZ, preferredAz = cam.az, standOverride = null, topYHint = null) {
-    let focusX = targetX;
-    let focusZ = targetZ;
-    let standDist = standOverride || 9.5;
-    let initialPitch = -0.02;
-
-    if (!standOverride) {
-      for (const ent of creationEntities.values()) {
-        if (ent.data.category === "building" || ent.data.behavior?.type === "landmark") {
-          const fr = ent.footprintRadius || 3.4;
-          if (Math.hypot(targetX - ent.x, targetZ - ent.z) < fr + 4.2) {
-            focusX = ent.x;
-            focusZ = ent.z;
-            standDist = Math.max(8.5, fr + 5.4);
-            initialPitch = Math.min(
-              0.2,
-              Math.max(0.01, ((ent.topY || 5) * 0.42 - FP_EYE_HEIGHT) / standDist),
-            );
-            break;
-          }
-        }
-      }
-    } else if (typeof topYHint === "number") {
-      initialPitch = Math.min(0.22, Math.max(0.01, (topYHint * 0.42 - FP_EYE_HEIGHT) / standDist));
-    }
-
-    const angleOffsets = [0, 0.3, -0.3, 0.62, -0.62, 0.96, -0.96, 1.35, -1.35, 1.85, -1.85, Math.PI];
-    const distSteps = [standDist, standDist + 3.6, standDist + 7.2];
-    let chosen = null;
-
-    outer: for (const d of distSteps) {
-      for (const off of angleOffsets) {
-        const a = preferredAz + off;
-        const cx = focusX + Math.sin(a) * d;
-        const cz = focusZ + Math.cos(a) * d;
-        if (isWalkPointClear(cx, cz, 0.35)) {
-          chosen = [cx, cz];
-          break outer;
-        }
-      }
-    }
-
-    if (!chosen) {
-      chosen = resolveWalkPosition(
-        focusX + Math.sin(preferredAz) * standDist,
-        focusZ + Math.cos(preferredAz) * standDist,
-      );
-    }
-
-    fp.x = chosen[0];
-    fp.z = chosen[1];
-    const dx = focusX - fp.x;
-    const dz = focusZ - fp.z;
-    const lookYaw = Math.hypot(dx, dz) > 0.2 ? Math.atan2(-dx, -dz) : preferredAz;
-    fp.yaw = fp.goalYaw = lookYaw;
-    fp.pitch = fp.goalPitch = initialPitch;
-    fp.vx = 0;
-    fp.vz = 0;
-    fp.jumpY = 0;
-    fp.jumpVy = 0;
-    fp.settleT = prefersReducedMotion ? 1 : 0;
-    const gY = getWalkSurfaceHeight(fp.x, fp.z, 0);
-    fp.walkSurfaceY = gY;
-    fp.feetY = gY;
-    fp.y = gY + (prefersReducedMotion ? FP_EYE_HEIGHT : FP_EYE_HEIGHT + 1.15);
-  }
-
-  function enterFirstPerson() {
-    if (fp.active) return;
-    cancelIntroSweep();
-    pointerGesture = null;
-    activePointers.clear();
-    multiPrev = null;
-    hadMultiTouch = false;
-    fpJoystick.right = 0;
-    fpJoystick.fwd = 0;
-    fpTouchLook = null;
-
-    const stayedAtStandingAvatar =
-      (!hasWalkedOnce && Math.hypot(cam.goalTx - HOME_TX, cam.goalTz - HOME_TZ) < 2.5) ||
-      (lastExitCamTarget &&
-        Math.hypot(cam.goalTx - lastExitCamTarget.x, cam.goalTz - lastExitCamTarget.z) < 2.5);
-
-    if (stayedAtStandingAvatar && isWalkPointClear(fp.x, fp.z, 0.1)) {
-      const [rx, rz] = resolveWalkPosition(fp.x, fp.z, fp.feetY);
-      fp.x = rx;
-      fp.z = rz;
-      fp.vx = 0;
-      fp.vz = 0;
-      fp.jumpY = 0;
-      fp.jumpVy = 0;
-      fp.pitch = fp.goalPitch = -0.02;
-      fp.settleT = prefersReducedMotion ? 1 : 0;
-      const gY = getWalkSurfaceHeight(fp.x, fp.z, fp.feetY);
-      fp.walkSurfaceY = gY;
-      fp.feetY = gY;
-      fp.y = gY + (prefersReducedMotion ? FP_EYE_HEIGHT : FP_EYE_HEIGHT + 1.15);
-    } else {
-      placeFirstPersonNear(cam.tx, cam.tz, cam.az);
-    }
-
-    hasWalkedOnce = true;
-    fp.active = true;
-    localAvatarRig.setFirstPersonMode(true);
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
     skyDome.visible = true;
     skyDome.position.set(fp.x, 0, fp.z);
     fpCamera.position.set(fp.x, fp.y, fp.z);
@@ -6001,2159 +5243,1452 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fpCamera.updateMatrixWorld();
     syncComposerCamera(fpCamera);
     canvas.style.cursor = idleCursor();
-    lastUnlockedFpMouse = null;
-    clearInteractiveHover();
-    callbacks.onHoverCreation?.(null, 0, 0, null);
-    refreshInteractionTarget();
-    requestWalkPointerLock();
+    callbacks.onDragModeChange?.("walk");
+    if (options.requestLock) {
+      requestWalkPointerLock();
+    }
   }
 
-  function exitFirstPerson(toHome = false) {
-    if (interiorSystem.isInside()) {
-      exitCurrentBuilding();
-    }
-    if (interiorSystem.isRiding()) {
-      hopOffCurrentVehicle();
-    }
-    if (interiorSystem.isSitting()) {
-      const wake = interiorSystem.standUp();
-      if (wake?.ok && wake.pose && !wake.pose.isInterior) {
-        fp.x = wake.pose.x;
-        fp.z = wake.pose.z;
-      }
-    }
+  function exitFirstPersonToOverview() {
     if (!fp.active) return;
+    cancelIntroSweep();
+    releaseWalkPointerLock();
+    clearInteractiveHover();
+    if (interiorSystem?.isInside?.()) {
+      interiorSystem.exitInterior();
+      lastExitCamTarget = null;
+    }
+    const anchorX = Math.max(-135, Math.min(135, fp.x));
+    const anchorZ = Math.max(-135, Math.min(135, fp.z));
     fp.active = false;
     fp.vx = 0;
     fp.vz = 0;
     fp.jumpY = 0;
     fp.jumpVy = 0;
-    fp.horizSpeed = 0;
-    fp.sprinting = false;
-    fpJoystick.right = 0;
-    fpJoystick.fwd = 0;
-    fpTouchLook = null;
-    lastUnlockedFpMouse = null;
-    pointerGesture = null;
-    activePointers.clear();
-    pressedKeys.clear();
-    releaseWalkPointerLock();
     localAvatarRig.setFirstPersonMode(false);
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
     skyDome.visible = false;
     syncComposerCamera(camera);
-
-    if (!toHome) {
-      const aheadX = Math.max(-CLAMP_BOUND, Math.min(CLAMP_BOUND, fp.x - Math.sin(fp.yaw) * 6.5));
-      const aheadZ = Math.max(-CLAMP_BOUND, Math.min(CLAMP_BOUND, fp.z - Math.cos(fp.yaw) * 6.5));
-      lastExitCamTarget = { x: aheadX, z: aheadZ };
-      cam.tx = cam.goalTx = aheadX;
-      cam.tz = cam.goalTz = aheadZ;
-      cam.az = cam.goalAz = fp.yaw;
-      cam.el = prefersReducedMotion ? HOME_EL : 0.24;
-      cam.goalEl = HOME_EL;
-      cam.ty = lowAngleTargetY(cam.el);
-      cam.goalTy = 0;
-      cam.zoom = prefersReducedMotion ? getHomeZoom() : 1.52;
-      cam.goalZoom = getHomeZoom();
-    } else {
-      lastExitCamTarget = { x: HOME_TX, z: HOME_TZ };
-    }
+    dragMode = "orbit";
+    cam.tx = cam.goalTx = anchorX;
+    cam.ty = cam.goalTy = 0;
+    cam.tz = cam.goalTz = anchorZ;
+    cam.zoom = cam.goalZoom = Math.max(0.82, getHomeZoom() * 0.96);
+    cam.az = cam.goalAz = HOME_AZ;
+    cam.el = cam.goalEl = 0.62;
     canvas.style.cursor = idleCursor();
-    refreshInteractionTarget();
+    callbacks.onDragModeChange?.("orbit");
   }
 
-  function setDragMode(mode) {
-    const next = mode === "walk" ? "walk" : mode === "orbit" ? "orbit" : "pan";
-    cancelIntroSweep(next);
-    if (next === "walk") {
-      dragMode = "walk";
-      enterFirstPerson();
-    } else {
-      if (fp.active) {
-        exitFirstPerson(false);
-      }
-      dragMode = next;
-      if (!pointerGesture && activePointers.size === 0) {
-        canvas.style.cursor = idleCursor();
-      }
-    }
-    callbacks.onDragModeChange?.(dragMode);
-  }
-
-  function getDragMode() {
-    return dragMode;
-  }
-
-  function panByPixels(dxPx, dyPx) {
-    const vh = canvas.clientHeight || window.innerHeight;
-    const worldPerPx = (2 * BASE_FRUSTUM) / (cam.zoom * vh);
-    const right = dxPx * worldPerPx;
-    const fwd = (dyPx * worldPerPx) / Math.max(0.28, Math.sin(cam.el));
-    const cosA = Math.cos(cam.az);
-    const sinA = Math.sin(cam.az);
-    cam.goalTx += right * cosA + fwd * sinA;
-    cam.goalTz += -right * sinA + fwd * cosA;
-    clampTarget();
-  }
-
-  function zoomAt(factor, clientX, clientY) {
-    const next = Math.min(3.4, Math.max(0.22, cam.goalZoom * factor));
-    const p = screenToGround(clientX, clientY);
-    if (p && Math.hypot(p[0] - cam.goalTx, p[1] - cam.goalTz) < 135) {
-      const k = 1 - cam.goalZoom / next;
-      cam.goalTx += (p[0] - cam.goalTx) * k;
-      cam.goalTz += (p[1] - cam.goalTz) * k;
-      clampTarget();
-    }
-    cam.goalZoom = next;
-  }
-
-  function applyOrbitDelta(dxPx, dyPx) {
-    cam.goalAz -= dxPx * 0.0068;
-    cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, cam.goalEl + dyPx * 0.0054));
-    cam.goalTy = lowAngleTargetY(cam.goalEl);
-  }
-
-  function recenterCamera() {
+  function enterBuildingInterior(creationDataOrId) {
+    if (ogMode || !interiorSystem) return false;
+    const creation =
+      typeof creationDataOrId === "string"
+        ? (currentWorld?.creations || []).find((c) => c.id === creationDataOrId)
+        : creationDataOrId;
+    if (!creation || !canEnterCreation(creation)) return false;
     cancelIntroSweep();
-    if (interiorSystem.isInside()) {
-      exitCurrentBuilding();
-    }
-    if (interiorSystem.isRiding()) {
+    if (interiorSystem.isRiding?.()) {
       hopOffCurrentVehicle();
     }
-    if (interiorSystem.isSitting()) {
-      const wake = interiorSystem.standUp();
-      if (wake?.ok && wake.pose && !wake.pose.isInterior) {
-        fp.x = wake.pose.x;
-        fp.z = wake.pose.z;
-      }
+    clearInteractiveHover();
+    const entered = interiorSystem.enterBuilding(creation, {
+      camera: fpCamera,
+      playerGroup: localAvatarRig.root,
+    });
+    if (!entered) return false;
+    if (!fp.active) {
+      fp.active = true;
+      hasWalkedOnce = true;
+      dragMode = "walk";
+      localAvatarRig.setFirstPersonMode(true);
+      skyDome.visible = false;
+      syncComposerCamera(fpCamera);
+      callbacks.onDragModeChange?.("walk");
     }
-    if (fp.active) {
-      exitFirstPerson(true);
-    }
-    cam.az = HOME_AZ + wrapPi(cam.az - HOME_AZ);
-    cam.goalTx = HOME_TX;
-    cam.goalTy = 0;
-    cam.goalTz = HOME_TZ;
-    cam.goalZoom = getHomeZoom();
-    cam.goalAz = HOME_AZ;
-    cam.goalEl = HOME_EL;
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.jumpY = 0;
+    fp.jumpVy = 0;
+    fp.yaw = fp.goalYaw = fpCamera.rotation.y;
+    fp.pitch = fp.goalPitch = fpCamera.rotation.x;
+    lastExitCamTarget = { x: creation.x, z: creation.z };
+    activeInteractionTarget = null;
+    lastInteractionPromptKey = "";
+    callbacks.onInteractionPrompt?.(null);
+    return true;
   }
 
-  let lastTrackpadAt = 0;
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      cancelIntroSweep();
-      if (fp.active) {
-        if (e.ctrlKey || e.metaKey) {
-          const baseFov = (canvas.clientWidth || 1280) / Math.max(1, canvas.clientHeight || 800) < 0.8 ? 72 : 62;
-          fpCamera.fov = Math.max(42, Math.min(82, fpCamera.fov * Math.exp(e.deltaY * 0.0035)));
-          fpCamera.updateProjectionMatrix();
-          syncComposerCamera(fpCamera);
-          if (Math.abs(fpCamera.fov - baseFov) < 0.4) fpCamera.fov = baseFov;
-          return;
-        }
-        const nowFp = performance.now();
-        const notchedFp =
-          e.deltaMode !== 0 ||
-          (e.deltaX === 0 && Math.abs(e.wheelDeltaY) >= 120 && e.wheelDeltaY % 120 === 0);
-        if (notchedFp && nowFp - lastTrackpadAt > 400) {
-          if (interiorSystem.isRiding()) return;
-          if (interiorSystem.isSitting()) {
-            const wake = interiorSystem.standUp();
-            if (wake?.ok && wake.pose) {
-              if (wake.pose.isInterior) {
-                fp.localX = wake.pose.x;
-                fp.localZ = wake.pose.z;
-              } else {
-                fp.x = wake.pose.x;
-                fp.z = wake.pose.z;
-              }
-            }
-          }
-          const step = -Math.sign(e.deltaY) * 2.2;
-          if (interiorSystem.isInside()) {
-            const [nlx, nlz] = interiorSystem.resolveInteriorWalkPosition(
-              fp.localX - Math.sin(fp.yaw) * step,
-              fp.localZ - Math.cos(fp.yaw) * step,
-            );
-            fp.localX = nlx;
-            fp.localZ = nlz;
-            return;
-          }
-          const [nx, nz] = resolveWalkPosition(
-            fp.x - Math.sin(fp.yaw) * step,
-            fp.z - Math.cos(fp.yaw) * step,
-          );
-          fp.x = nx;
-          fp.z = nz;
-          return;
-        }
-        lastTrackpadAt = nowFp;
-        fp.goalYaw -= e.deltaX * 0.0038;
-        fp.goalPitch = Math.max(
-          FP_MIN_PITCH,
-          Math.min(FP_MAX_PITCH, fp.goalPitch - e.deltaY * 0.0032),
-        );
-        return;
-      }
-      if (e.ctrlKey || e.metaKey) {
-        zoomAt(Math.exp(-e.deltaY * 0.0085), e.clientX, e.clientY);
-        return;
-      }
-      if (e.shiftKey) {
-        applyOrbitDelta(e.deltaX, e.deltaY);
-        return;
-      }
-      const now = performance.now();
-      const notched =
-        e.deltaMode !== 0 ||
-        (e.deltaX === 0 && Math.abs(e.wheelDeltaY) >= 120 && e.wheelDeltaY % 120 === 0);
-      if (notched && now - lastTrackpadAt > 400) {
-        zoomAt(Math.exp(-Math.sign(e.deltaY) * 0.16), e.clientX, e.clientY);
-        return;
-      }
-      lastTrackpadAt = now;
-      panByPixels(e.deltaX, e.deltaY);
-    },
-    { passive: false },
-  );
-
-  document.addEventListener("pointerlockchange", () => {
-    if (document.pointerLockElement === canvas) {
-      lastUnlockedFpMouse = null;
-      clearInteractiveHover();
-      callbacks.onHoverCreation?.(null, 0, 0, null);
-      return;
-    }
-    lastUnlockedFpMouse = null;
-    if (suppressPointerUnlockExit) {
-      suppressPointerUnlockExit = false;
-      return;
-    }
-    if (
-      fp.active &&
-      !document.querySelector("dialog[open]") &&
-      document.visibilityState === "visible" &&
-      document.hasFocus()
-    ) {
-      setDragMode("pan");
-    }
-  });
-
-  canvas.addEventListener("pointerenter", () => {
-    lastUnlockedFpMouse = null;
-  });
-
-  canvas.addEventListener("pointerleave", () => {
-    lastUnlockedFpMouse = null;
-  });
-
-  document.addEventListener("mousemove", (e) => {
-    if (!fp.active || document.pointerLockElement !== canvas) return;
-    fp.goalYaw -= (e.movementX || 0) * 0.0026;
-    fp.goalPitch = Math.max(
-      FP_MIN_PITCH,
-      Math.min(FP_MAX_PITCH, fp.goalPitch - (e.movementY || 0) * 0.0024),
-    );
-  });
-
-  let pointerGesture = null;
-  const activePointers = new Map();
-  let multiPrev = null;
-  let hadMultiTouch = false;
-
-  function computeTwoPointerSample() {
-    const iter = activePointers.values();
-    const p1 = iter.next().value;
-    const p2 = iter.next().value;
-    if (!p1 || !p2) return null;
-    const midX = (p1.x + p2.x) * 0.5;
-    const midY = (p1.y + p2.y) * 0.5;
-    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-    const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-    return { p1, p2, midX, midY, dist, angle };
+  function exitCurrentBuilding() {
+    if (!interiorSystem?.isInside?.()) return false;
+    const exitInfo = interiorSystem.exitInterior();
+    if (!exitInfo) return false;
+    const [rx, rz] = resolveWalkPosition(exitInfo.x, exitInfo.z, 0);
+    fp.x = rx;
+    fp.z = rz;
+    fp.feetY = getWalkFloorHeight(rx, rz);
+    fp.y = fp.feetY + FP_EYE_HEIGHT;
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.jumpY = 0;
+    fp.jumpVy = 0;
+    fp.yaw = fp.goalYaw = exitInfo.yaw;
+    fp.pitch = fp.goalPitch = 0;
+    skyDome.visible = true;
+    skyDome.position.set(fp.x, 0, fp.z);
+    fpCamera.position.set(fp.x, fp.y, fp.z);
+    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
+    fpCamera.updateMatrixWorld();
+    activeInteractionTarget = null;
+    lastInteractionPromptKey = "";
+    callbacks.onInteractionPrompt?.(null);
+    return true;
   }
 
-  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-
-  canvas.addEventListener("pointerdown", (e) => {
+  function boardVehicleEntity(targetOrId) {
+    if (ogMode || !interiorSystem) return false;
+    const rawId = typeof targetOrId === "string" ? targetOrId : targetOrId?.id;
+    const baseId = rawId ? String(rawId).replace(/#(?:sec|tram)$/, "") : "";
+    let ent = baseId ? creationEntities.get(baseId) || ensureCreationBuilt(baseId) : null;
+    if (!ent && typeof targetOrId === "object" && targetOrId?.data) {
+      ent = {
+        id: targetOrId.id || targetOrId.data.id,
+        data: targetOrId.data,
+        x: targetOrId.x ?? targetOrId.data.x ?? 0,
+        y: targetOrId.y ?? 0.092,
+        z: targetOrId.z ?? targetOrId.data.z ?? 0,
+        yaw: targetOrId.yaw ?? targetOrId.data.yaw ?? 0,
+      };
+    }
+    if (!ent) return false;
+    const isSec =
+      Boolean(targetOrId?.isSecondary) || /#(?:sec|tram)$/i.test(String(rawId || ""));
+    const vehObj = isSec && ent.secondaryVehicle ? ent.secondaryVehicle : ent;
+    const rideUnitId = isSec && ent.secondaryVehicle ? `${ent.id}#sec` : ent.id;
     cancelIntroSweep();
-    try {
-      canvas.setPointerCapture(e.pointerId);
-    } catch {
-      // Synthetic pointer events in tests may omit active capture handles
+    if (interiorSystem.isInside?.()) {
+      interiorSystem.exitInterior();
+    }
+    clearInteractiveHover();
+    const boarded = interiorSystem.boardVehicle(
+      ent.data,
+      {
+        id: rideUnitId,
+        x: vehObj.x,
+        y: vehObj.y ?? 0.092,
+        z: vehObj.z,
+        yaw: vehObj.yaw || 0,
+        moveFactor: vehObj.moveFactor ?? 1,
+      },
+      {
+        camera: fpCamera,
+        playerGroup: localAvatarRig.root,
+      },
+    );
+    if (!boarded) return false;
+    if (!fp.active) {
+      fp.active = true;
+      hasWalkedOnce = true;
+      dragMode = "walk";
+      localAvatarRig.setFirstPersonMode(true);
+      skyDome.visible = false;
+      syncComposerCamera(fpCamera);
+      callbacks.onDragModeChange?.("walk");
+    }
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.jumpY = 0;
+    fp.jumpVy = 0;
+    fp.yaw = fp.goalYaw = fpCamera.rotation.y;
+    fp.pitch = fp.goalPitch = fpCamera.rotation.x;
+    activeInteractionTarget = null;
+    lastInteractionPromptKey = "";
+    callbacks.onInteractionPrompt?.(null);
+    return true;
+  }
+
+  function hopOffCurrentVehicle() {
+    if (!interiorSystem?.isRiding?.()) return false;
+    const exitInfo = interiorSystem.hopOffVehicle();
+    if (!exitInfo) return false;
+    const [rx, rz] = resolveWalkPosition(exitInfo.x, exitInfo.z, 0);
+    fp.x = rx;
+    fp.z = rz;
+    fp.feetY = getWalkFloorHeight(rx, rz);
+    fp.y = fp.feetY + FP_EYE_HEIGHT;
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.jumpY = 0;
+    fp.jumpVy = 0;
+    fp.yaw = fp.goalYaw = exitInfo.yaw;
+    fp.pitch = fp.goalPitch = 0;
+    skyDome.visible = true;
+    skyDome.position.set(fp.x, 0, fp.z);
+    fpCamera.position.set(fp.x, fp.y, fp.z);
+    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
+    fpCamera.updateMatrixWorld();
+    activeInteractionTarget = null;
+    lastInteractionPromptKey = "";
+    callbacks.onInteractionPrompt?.(null);
+    return true;
+  }
+
+  function triggerPrimaryInteraction() {
+    if (interiorSystem?.isInside?.()) {
+      return exitCurrentBuilding();
+    }
+    if (interiorSystem?.isRiding?.()) {
+      return hopOffCurrentVehicle();
+    }
+    if (!activeInteractionTarget) return false;
+    if (activeInteractionTarget.kind === "building") {
+      return enterBuildingInterior(activeInteractionTarget.id);
+    }
+    if (activeInteractionTarget.kind === "vehicle") {
+      return boardVehicleEntity(activeInteractionTarget.id);
+    }
+    return false;
+  }
+
+  interiorSystem = createInteriorAndTransitSystem({
+    scene,
+    getCreationEntities: () => creationEntities,
+    getWorld: () => currentWorld,
+    onTransitEvent: (msg) => {
+      callbacks.onInteractiveEvent?.(null, msg);
+    },
+  });
+
+  function updateInteractionPrompts() {
+    if (ogMode) return;
+    if (!fp.active) {
+      if (activeInteractionTarget || lastInteractionPromptKey) {
+        activeInteractionTarget = null;
+        lastInteractionPromptKey = "";
+        callbacks.onInteractionPrompt?.(null);
+      }
+      return;
     }
 
-    if (fp.active) {
-      if (e.pointerType === "touch") {
-        if (!fpTouchLook) {
+    if (interiorSystem?.isInside?.()) {
+      const key = "exit_building";
+      activeInteractionTarget = { kind: "exit_building" };
+      if (lastInteractionPromptKey !== key) {
+        lastInteractionPromptKey = key;
+        callbacks.onInteractionPrompt?.({
+          kind: "exit_building",
+          label: "Keluar Gedung",
+          keyHint: "E",
+        });
+      }
+      return;
+    }
+
+    if (interiorSystem?.isRiding?.()) {
+      const rState = interiorSystem.getRidingState();
+      const key = `hop_off:${rState?.rideId || "vehicle"}`;
+      activeInteractionTarget = { kind: "hop_off" };
+      if (lastInteractionPromptKey !== key) {
+        lastInteractionPromptKey = key;
+        callbacks.onInteractionPrompt?.({
+          kind: "hop_off",
+          label: `Turun dari ${rState?.vehicleName || "Kendaraan"}`,
+          keyHint: "E",
+        });
+      }
+      return;
+    }
+
+    let bestCandidate = null;
+    let bestScore = Infinity;
+
+    for (const ent of creationEntities.values()) {
+      const c = ent.data;
+      if (!c) continue;
+      if (canEnterCreation(c)) {
+        const d = Math.hypot(ent.x - fp.x, ent.z - fp.z);
+        const reach = Math.max(4.6, (ent.footprintRadius || 3.4) + 1.8);
+        if (d <= reach && d < bestScore) {
+          bestScore = d;
+          bestCandidate = {
+            kind: "building",
+            id: ent.id,
+            label: `Masuk ke ${c.name || "Gedung"}`,
+            keyHint: "E",
+          };
+        }
+      }
+      if (c.behavior?.type === "vehicle_route") {
+        const units = [{ id: ent.id, x: ent.x, z: ent.z, name: c.name || "Kendaraan" }];
+        if (ent.secondaryVehicle) {
+          units.push({
+            id: `${ent.id}#sec`,
+            x: ent.secondaryVehicle.x,
+            z: ent.secondaryVehicle.z,
+            name: c.name || "Kendaraan",
+          });
+        }
+        for (const u of units) {
+          const d = Math.hypot(u.x - fp.x, u.z - fp.z);
+          if (d <= 6.2 && d < bestScore) {
+            bestScore = d;
+            bestCandidate = {
+              kind: "vehicle",
+              id: u.id,
+              label: `Naik ${u.name}`,
+              keyHint: "E",
+            };
+          }
+        }
+      }
+    }
+
+    activeInteractionTarget = bestCandidate;
+    const nextKey = bestCandidate ? `${bestCandidate.kind}:${bestCandidate.id}` : "";
+    if (nextKey !== lastInteractionPromptKey) {
+      lastInteractionPromptKey = nextKey;
+      callbacks.onInteractionPrompt?.(bestCandidate);
+    }
+  }
+
+  let dragStart = null;
+  let hasDragged = false;
+  let activePointerId = null;
+  let lastMoveX = 0;
+  let lastMoveY = 0;
+
+  function onPointerDown(e) {
+    if (ogMode) return;
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    if (e.pointerType === "touch") {
+      if (fp.active) {
+        const rect = canvas.getBoundingClientRect();
+        const isRightZone =
+          e.clientX >= rect.left + rect.width * 0.42 &&
+          e.clientY <= rect.top + rect.height * 0.84;
+        if (isRightZone && fpTouchLook === null) {
           fpTouchLook = {
-            id: e.pointerId,
-            startX: e.clientX,
-            startY: e.clientY,
+            pointerId: e.pointerId,
             lastX: e.clientX,
             lastY: e.clientY,
             moved: false,
           };
+          return;
         }
-        callbacks.onHoverCreation?.(null, e.clientX, e.clientY, null);
-        return;
       }
+      if (activePointerId !== null) return;
+    }
+    const isMiddleClick = e.button === 1;
+    const isRightClick = e.button === 2;
+    const forceOrbitMode = isMiddleClick || isRightClick;
+    if (introSweep.active) {
+      cancelIntroSweep(forceOrbitMode ? "orbit" : null);
+    }
 
-      if (e.button === 0 && document.pointerLockElement !== canvas) {
+    if (fp.active) {
+      if (forceOrbitMode) {
+        exitFirstPersonToOverview();
+        dragMode = "orbit";
+      } else {
+        dragMode = "walk";
         requestWalkPointerLock();
       }
-      pointerGesture = {
-        id: e.pointerId,
-        kind: "fp_look",
-        button: e.button,
-        startX: e.clientX,
-        startY: e.clientY,
-        lastX: e.clientX,
-        lastY: e.clientY,
-        moved: false,
-      };
-      return;
+    } else if (forceOrbitMode) {
+      dragMode = "orbit";
+    } else {
+      dragMode = e.shiftKey ? "orbit" : "pan";
     }
 
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, vx: 0, vy: 0 });
-
-    if (activePointers.size >= 2) {
-      hadMultiTouch = true;
-      pointerGesture = null;
-      multiPrev = computeTwoPointerSample();
-      callbacks.onHoverCreation?.(null, e.clientX, e.clientY, null);
-      return;
+    activePointerId = e.pointerId;
+    if (!fp.active || document.pointerLockElement !== canvas) {
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture isn't supported
+      }
     }
-
-    hadMultiTouch = false;
-    multiPrev = null;
-    const isOrbit = dragMode === "orbit" || e.button === 2 || e.button === 1 || e.altKey;
-    pointerGesture = {
-      id: e.pointerId,
-      kind: isOrbit ? "orbit" : "pan",
-      button: e.button,
-      startX: e.clientX,
-      startY: e.clientY,
-      lastX: e.clientX,
-      lastY: e.clientY,
-      moved: false,
+    dragStart = {
+      x: e.clientX,
+      y: e.clientY,
+      tx: cam.goalTx,
+      tz: cam.goalTz,
+      az: cam.goalAz,
+      el: cam.goalEl,
+      fpYaw: fp.goalYaw,
+      fpPitch: fp.goalPitch,
     };
-  });
+    lastMoveX = e.clientX;
+    lastMoveY = e.clientY;
+    hasDragged = false;
+    if (!fp.active) {
+      canvas.style.cursor = dragMode === "orbit" ? "move" : "grabbing";
+    }
+  }
 
-  canvas.addEventListener("pointermove", (e) => {
-    if (fp.active) {
-      if (fpTouchLook && fpTouchLook.id === e.pointerId) {
-        const dx = e.clientX - fpTouchLook.lastX;
-        const dy = e.clientY - fpTouchLook.lastY;
-        fpTouchLook.lastX = e.clientX;
-        fpTouchLook.lastY = e.clientY;
-        if (Math.hypot(e.clientX - fpTouchLook.startX, e.clientY - fpTouchLook.startY) > 4) {
-          fpTouchLook.moved = true;
-        }
-        if (fpTouchLook.moved) {
-          fp.goalYaw -= dx * 0.0092;
-          fp.goalPitch = Math.max(
-            FP_MIN_PITCH,
-            Math.min(FP_MAX_PITCH, fp.goalPitch - dy * 0.0072),
-          );
-        }
-        return;
+  function onPointerMove(e) {
+    if (ogMode) return;
+    if (fpTouchLook && e.pointerId === fpTouchLook.pointerId) {
+      const dx = e.clientX - fpTouchLook.lastX;
+      const dy = e.clientY - fpTouchLook.lastY;
+      fpTouchLook.lastX = e.clientX;
+      fpTouchLook.lastY = e.clientY;
+      if (Math.hypot(dx, dy) > 4) fpTouchLook.moved = true;
+      if (fp.active) {
+        fp.goalYaw -= dx * 0.0068;
+        fp.goalPitch = Math.max(FP_MIN_PITCH, Math.min(FP_MAX_PITCH, fp.goalPitch - dy * 0.0058));
       }
+      return;
+    }
 
-      // FPS mouse-look: when pointer-locked, document mousemove handles raw movementX/Y;
-      // when unlocked (e.g., right after intro sweep before a click), free mouse motion looks around directly!
-      if (document.pointerLockElement === canvas) {
-        if (pointerGesture && pointerGesture.kind === "fp_look" && pointerGesture.id === e.pointerId) {
-          if (Math.hypot(e.movementX || 0, e.movementY || 0) > 4) {
-            pointerGesture.moved = true;
-          }
-        }
-        return;
+    if (fp.active && document.pointerLockElement === canvas) {
+      const mx = e.movementX || 0;
+      const my = e.movementY || 0;
+      if (Math.abs(mx) > 0 || Math.abs(my) > 0) {
+        fp.goalYaw -= mx * 0.0026;
+        fp.goalPitch = Math.max(FP_MIN_PITCH, Math.min(FP_MAX_PITCH, fp.goalPitch - my * 0.0024));
+        hasDragged = true;
       }
+      pendingHover = { clientX: e.clientX, clientY: e.clientY };
+      return;
+    }
 
-      if (e.pointerType !== "touch" && !document.querySelector("dialog[open]")) {
-        const now = performance.now();
-        if (lastUnlockedFpMouse && now - lastUnlockedFpMouse.t < 240) {
-          const dx = Math.max(-90, Math.min(90, e.clientX - lastUnlockedFpMouse.x));
-          const dy = Math.max(-90, Math.min(90, e.clientY - lastUnlockedFpMouse.y));
-          if (dx !== 0 || dy !== 0) {
-            if (pointerGesture && pointerGesture.kind === "fp_look" && pointerGesture.id === e.pointerId) {
-              if (Math.hypot(e.clientX - pointerGesture.startX, e.clientY - pointerGesture.startY) > 4) {
-                pointerGesture.moved = true;
-              }
-            }
-            callbacks.onHoverCreation?.(null, e.clientX, e.clientY, null);
+    if (!dragStart || activePointerId !== e.pointerId) {
+      if (fp.active && e.pointerType === "mouse") {
+        if (!lastUnlockedFpMouse) {
+          lastUnlockedFpMouse = { x: e.clientX, y: e.clientY };
+        } else {
+          const dx = e.clientX - lastUnlockedFpMouse.x;
+          const dy = e.clientY - lastUnlockedFpMouse.y;
+          lastUnlockedFpMouse.x = e.clientX;
+          lastUnlockedFpMouse.y = e.clientY;
+          if (Math.abs(dx) < 180 && Math.abs(dy) < 180) {
             fp.goalYaw -= dx * 0.0034;
             fp.goalPitch = Math.max(
               FP_MIN_PITCH,
-              Math.min(FP_MAX_PITCH, fp.goalPitch - dy * 0.0028),
+              Math.min(FP_MAX_PITCH, fp.goalPitch - dy * 0.003),
             );
           }
         }
-        lastUnlockedFpMouse = { x: e.clientX, y: e.clientY, t: now };
-        canvas.style.cursor = idleCursor();
+      }
+      pendingHover = { clientX: e.clientX, clientY: e.clientY };
+      return;
+    }
+
+    const totalDx = e.clientX - dragStart.x;
+    const totalDy = e.clientY - dragStart.y;
+    if (Math.hypot(totalDx, totalDy) > 5) {
+      hasDragged = true;
+    }
+    const stepDx = e.clientX - lastMoveX;
+    const stepDy = e.clientY - lastMoveY;
+    lastMoveX = e.clientX;
+    lastMoveY = e.clientY;
+
+    if (fp.active && dragMode === "walk") {
+      fp.goalYaw = dragStart.fpYaw - totalDx * 0.0052;
+      fp.goalPitch = Math.max(
+        FP_MIN_PITCH,
+        Math.min(FP_MAX_PITCH, dragStart.fpPitch - totalDy * 0.0046),
+      );
+      return;
+    }
+
+    if (dragMode === "orbit") {
+      cam.goalAz = dragStart.az - totalDx * 0.0075;
+      cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, dragStart.el + totalDy * 0.0065));
+      cam.goalTy = lowAngleTargetY(cam.goalEl);
+      return;
+    }
+
+    const w = Math.max(1, canvas.clientWidth || window.innerWidth);
+    const h = Math.max(1, canvas.clientHeight || window.innerHeight);
+    const aspect = w / h;
+    const worldUnitsPerPx = ((BASE_FRUSTUM * 2) / cam.zoom) / h;
+
+    const fwdX = -Math.sin(cam.az);
+    const fwdZ = -Math.cos(cam.az);
+    const rightX = Math.cos(cam.az);
+    const rightZ = -Math.sin(cam.az);
+
+    const panScale = 1 / Math.max(0.28, Math.sin(cam.el));
+    const moveRight = -stepDx * worldUnitsPerPx * (aspect > 0 ? 1 : 1);
+    const moveForward = stepDy * worldUnitsPerPx * panScale;
+
+    cam.goalTx += rightX * moveRight + fwdX * moveForward;
+    cam.goalTz += rightZ * moveRight + fwdZ * moveForward;
+    clampTarget();
+  }
+
+  function finishPointerInteraction(e, wasClick) {
+    if (fpTouchLook && e.pointerId === fpTouchLook.pointerId) {
+      const tapNoDrag = !fpTouchLook.moved;
+      fpTouchLook = null;
+      if (tapNoDrag && fp.active) {
+        const pickedInteractive = pickInteractiveAt(e.clientX, e.clientY);
+        if (pickedInteractive) {
+          pickedInteractive.ent.interactive?.trigger?.(pickedInteractive.action, {
+            point: pickedInteractive.point,
+            viewerPos: { x: fp.x, y: fp.y, z: fp.z },
+          });
+          pickedInteractive.ent.triggerEyeSpinFlourish?.();
+          return;
+        }
+        const pickedChar = pickCharacterAt(e.clientX, e.clientY);
+        if (pickedChar) {
+          selectCharacter(pickedChar);
+          return;
+        }
+        const pickedCreation = pickCreationAt(e.clientX, e.clientY);
+        if (pickedCreation && pickedCreation.id !== "__city_sign__") {
+          ensureCreationBuilt(pickedCreation.id);
+          pickedCreation.triggerEyeSpinFlourish?.();
+          if (canEnterCreation(pickedCreation.data)) {
+            enterBuildingInterior(pickedCreation.data);
+          } else if (pickedCreation.data?.behavior?.type === "vehicle_route") {
+            boardVehicleEntity(pickedCreation);
+          } else {
+            callbacks.onSelectCreation?.(pickedCreation.data);
+          }
+        }
       }
       return;
     }
 
-    if (activePointers.has(e.pointerId)) {
-      const prevPtr = activePointers.get(e.pointerId);
-      const stepX = e.clientX - prevPtr.x;
-      const stepY = e.clientY - prevPtr.y;
-      for (const [id, ptr] of activePointers.entries()) {
-        if (id === e.pointerId) {
-          ptr.x = e.clientX;
-          ptr.y = e.clientY;
-          ptr.vx = ptr.vx * 0.35 + stepX * 0.65;
-          ptr.vy = ptr.vy * 0.35 + stepY * 0.65;
-        } else {
-          ptr.vx *= 0.88;
-          ptr.vy *= 0.88;
-        }
-      }
+    if (activePointerId !== e.pointerId) return;
+    activePointerId = null;
+    try {
+      canvas.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
     }
+    const startSnap = dragStart;
+    dragStart = null;
+    canvas.style.cursor = idleCursor();
 
-    // 2-finger mobile map gesture: pinch-zoom + 2-finger twist (azimuth) + 2-finger vertical drag (tilt) + midpoint pan
-    if (activePointers.size >= 2) {
-      pendingHover = null;
-      const cur = computeTwoPointerSample();
-      if (cur && multiPrev) {
-        const dMidX = cur.midX - multiPrev.midX;
-        const dMidY = cur.midY - multiPrev.midY;
-        const { p1, p2 } = cur;
-
-        const isParallelVerticalTilt =
-          p1.vy * p2.vy > 0.25 &&
-          Math.abs(p1.vy + p2.vy) > Math.abs(p1.vx + p2.vx) * 1.25 &&
-          Math.abs(p1.vy - p2.vy) < Math.abs(p1.vy + p2.vy) * 0.65;
-
-        if (isParallelVerticalTilt) {
-          cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, cam.goalEl + dMidY * 0.0085));
-          cam.goalTy = lowAngleTargetY(cam.goalEl);
-          panByPixels(-dMidX * 0.4, 0);
-        } else {
-          if (multiPrev.dist > 14 && cur.dist > 14) {
-            const ratio = cur.dist / multiPrev.dist;
-            if (Math.abs(ratio - 1) > 0.002) {
-              zoomAt(ratio, cur.midX, cur.midY);
-            }
+    if (fp.active) {
+      const locked = document.pointerLockElement === canvas;
+      if (locked && wasClick) {
+        const pickedInteractive = pickInteractiveAt(e.clientX, e.clientY);
+        if (pickedInteractive) {
+          pickedInteractive.ent.interactive?.trigger?.(pickedInteractive.action, {
+            point: pickedInteractive.point,
+            viewerPos: { x: fp.x, y: fp.y, z: fp.z },
+          });
+          pickedInteractive.ent.triggerEyeSpinFlourish?.();
+          return;
+        }
+        const pickedChar = pickCharacterAt(e.clientX, e.clientY);
+        if (pickedChar) {
+          selectCharacter(pickedChar);
+          return;
+        }
+        const pickedCreation = pickCreationAt(e.clientX, e.clientY);
+        if (pickedCreation && pickedCreation.id !== "__city_sign__") {
+          ensureCreationBuilt(pickedCreation.id);
+          pickedCreation.triggerEyeSpinFlourish?.();
+          if (canEnterCreation(pickedCreation.data)) {
+            enterBuildingInterior(pickedCreation.data);
+          } else if (pickedCreation.data?.behavior?.type === "vehicle_route") {
+            boardVehicleEntity(pickedCreation);
+          } else {
+            callbacks.onSelectCreation?.(pickedCreation.data);
           }
-          if (multiPrev.dist > 24 && cur.dist > 24) {
-            const dAngle = wrapPi(cur.angle - multiPrev.angle);
-            cam.goalAz += dAngle;
-          }
-          panByPixels(-dMidX, -dMidY);
         }
       }
-      multiPrev = cur;
       return;
     }
 
-    if (spotState.mode === "picking" && !pointerGesture && activePointers.size === 0) {
-      const g = screenToGround(e.clientX, e.clientY);
-      if (g) {
-        const snapped = snapToClearMeadowSpot(g[0], g[1], previewPlotRadius);
-        spotState.x = snapped[0];
-        spotState.z = snapped[1];
-        plotMarker.group.position.set(snapped[0], 0, snapped[1]);
-      }
-    }
-
-    if (!pointerGesture) {
-      if (spotState.mode === "picking") {
-        clearInteractiveHover();
-        callbacks.onHoverCreation?.(null, e.clientX, e.clientY, null);
-        canvas.style.cursor = "crosshair";
+    if (wasClick && !hasDragged && startSnap) {
+      const pickedInteractive = pickInteractiveAt(e.clientX, e.clientY);
+      if (pickedInteractive) {
+        pickedInteractive.ent.interactive?.trigger?.(pickedInteractive.action, {
+          point: pickedInteractive.point,
+          viewerPos: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+        });
+        pickedInteractive.ent.triggerEyeSpinFlourish?.();
         return;
       }
-      pendingHover = { x: e.clientX, y: e.clientY };
+
+      const g = screenToGround(e.clientX, e.clientY);
+      if (spotState.mode === "picking") {
+        if (g) {
+          const [sx, sz] = snapToClearMeadowSpot(g[0], g[1], previewPlotRadius);
+          spotState.x = sx;
+          spotState.z = sz;
+          plotMarker.group.position.set(sx, 0, sz);
+          callbacks.onPickSpot?.(sx, sz);
+        }
+        return;
+      }
+
+      const pickedChar = pickCharacterAt(e.clientX, e.clientY);
+      if (pickedChar) {
+        selectCharacter(pickedChar);
+        return;
+      }
+
+      const picked = pickCreationAt(e.clientX, e.clientY);
+      if (picked) {
+        if (picked.id === "__city_sign__") {
+          clearCharacterSelection();
+          callbacks.onSelectCreation?.(picked.data);
+          return;
+        }
+        const builtEnt = ensureCreationBuilt(picked.id) || picked;
+        builtEnt.triggerEyeSpinFlourish?.();
+        clearCharacterSelection();
+        highlightedId = builtEnt.id;
+        callbacks.onSelectCreation?.(builtEnt.data);
+      } else if (g) {
+        clearCharacterSelection();
+        highlightedId = null;
+        callbacks.onSelectCreation?.(null);
+      }
+    }
+  }
+
+  function onPointerUp(e) {
+    finishPointerInteraction(e, true);
+  }
+
+  function onPointerCancel(e) {
+    finishPointerInteraction(e, false);
+  }
+
+  function onContextMenu(e) {
+    if (ogMode) return;
+    e.preventDefault();
+  }
+
+  function onWheel(e) {
+    if (ogMode) return;
+    e.preventDefault();
+    if (introSweep.active) {
+      cancelIntroSweep("orbit");
+    }
+    if (fp.active) {
+      const step = Math.sign(e.deltaY) * 0.085;
+      fp.goalPitch = Math.max(FP_MIN_PITCH, Math.min(FP_MAX_PITCH, fp.goalPitch - step));
+      return;
+    }
+    const factor = Math.exp(-e.deltaY * 0.0012);
+    cam.goalZoom = Math.max(0.42, Math.min(3.6, cam.goalZoom * factor));
+  }
+
+  function onKeyDown(e) {
+    if (ogMode) return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (introSweep.active) {
+      cancelIntroSweep();
+    }
+    pressedKeys.add(e.code);
+
+    if (e.code === "KeyE" && !e.repeat) {
+      if (triggerPrimaryInteraction()) {
+        e.preventDefault();
+        return;
+      }
+    }
+
+    if (e.code === "Space" && fp.active && !e.repeat) {
+      if (fp.jumpY <= 0.01 && Math.abs(fp.jumpVy) < 0.01) {
+        fp.jumpVy = 6.2;
+      }
+      e.preventDefault();
       return;
     }
 
-    if (pointerGesture.id !== e.pointerId) return;
-    const dx = e.clientX - pointerGesture.lastX;
-    const dy = e.clientY - pointerGesture.lastY;
-    pointerGesture.lastX = e.clientX;
-    pointerGesture.lastY = e.clientY;
-
-    if (Math.hypot(e.clientX - pointerGesture.startX, e.clientY - pointerGesture.startY) > 4.5) {
-      pointerGesture.moved = true;
-      clearInteractiveHover();
-    }
-
-    if (!pointerGesture.moved) return;
-
-    if (pointerGesture.kind === "orbit") {
-      applyOrbitDelta(dx, dy);
-      canvas.style.cursor = "grabbing";
-    } else {
-      panByPixels(-dx, -dy);
-      canvas.style.cursor = "grabbing";
-    }
-  });
-
-  function selectCharacterById(id, focusCamera = true) {
-    const agent = id ? villagerAgents.get(id) : null;
-    if (!agent) return null;
-
-    if (selectedVillagerId && selectedVillagerId !== agent.id) {
-      villagerAgents.get(selectedVillagerId)?.setSelected(false);
-    }
-    selectedVillagerId = agent.id;
-    highlightedId = null;
-    agent.setSelected(true);
-
-    if (agent.data?.smtAccount) {
-      smtHologram.show(agent, agent.data.smtAccount, currentWorld?.smtTargets || [], {
-        furniproTarget: currentWorld?.furniproTarget ?? 40,
-        commserTarget: currentWorld?.commserTarget ?? 1_000_000,
-      });
-    }
-    if (focusCamera) {
-      if (fp.active) {
-        placeFirstPersonNear(agent.x, agent.z, fp.yaw, 6.2, 3.2);
-      } else {
-        focusOn(agent.x, agent.z, Math.max(1.75, cam.goalZoom));
+    if (e.code === "Escape" && fp.active) {
+      if (interiorSystem?.isInside?.()) {
+        exitCurrentBuilding();
+        e.preventDefault();
+        return;
       }
+      if (interiorSystem?.isRiding?.()) {
+        hopOffCurrentVehicle();
+        e.preventDefault();
+        return;
+      }
+      exitFirstPersonToOverview();
     }
-    callbacks.onSelectCharacter?.(agent.data);
-    return agent.data;
   }
+
+  function onKeyUp(e) {
+    pressedKeys.delete(e.code);
+  }
+
+  function onPointerLockChange() {
+    if (!fp.active) return;
+    if (document.pointerLockElement === canvas) {
+      lastUnlockedFpMouse = null;
+      canvas.style.cursor = "crosshair";
+    } else {
+      lastUnlockedFpMouse = null;
+      if (suppressPointerUnlockExit) {
+        suppressPointerUnlockExit = false;
+        return;
+      }
+      canvas.style.cursor = idleCursor();
+    }
+  }
+
+  function onPointerLockError() {
+    lastUnlockedFpMouse = null;
+    if (fp.active) {
+      canvas.style.cursor = idleCursor();
+    }
+  }
+
+  function onWindowBlur() {
+    pressedKeys.clear();
+    fpJoystick.right = 0;
+    fpJoystick.fwd = 0;
+    fpTouchLook = null;
+    lastUnlockedFpMouse = null;
+    if (activePointerId !== null) {
+      try {
+        canvas.releasePointerCapture(activePointerId);
+      } catch {
+        // Ignore
+      }
+      activePointerId = null;
+    }
+    dragStart = null;
+    if (!fp.active) {
+      canvas.style.cursor = idleCursor();
+    }
+  }
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  window.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerCancel);
+  canvas.addEventListener("contextmenu", onContextMenu);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  document.addEventListener("pointerlockchange", onPointerLockChange);
+  document.addEventListener("pointerlockerror", onPointerLockError);
+  window.addEventListener("blur", onWindowBlur);
 
   function clearCharacterSelection() {
     if (selectedVillagerId) {
-      villagerAgents.get(selectedVillagerId)?.setSelected(false);
+      const prev = villagerAgents.get(selectedVillagerId);
+      prev?.setSelected(false);
       selectedVillagerId = null;
     }
     smtHologram.hide();
     callbacks.onSelectCharacter?.(null);
   }
 
-  function processPendingHover() {
-    if (!pendingHover) return;
-    const { x, y } = pendingHover;
-    pendingHover = null;
-    if (pointerGesture?.moved || activePointers.size >= 2) return;
-    if (fp.active && document.pointerLockElement === canvas) return;
-
-    const charHit = pickCharacterAt(x, y);
-    if (charHit) {
-      clearInteractiveHover();
-      callbacks.onHoverCreation?.(null, x, y, null);
-      callbacks.onHoverCharacter?.(charHit.data, x, y);
-      canvas.style.cursor = "pointer";
+  function selectCharacter(agent) {
+    if (!agent || !agent.data) return;
+    const acct = agent.data.smtAccount;
+    if (!acct) {
+      clearCharacterSelection();
+      callbacks.onSelectCharacter?.(agent.data);
       return;
     }
-    callbacks.onHoverCharacter?.(null, x, y);
-
-    const iHit = pickInteractiveAt(x, y);
-    if (iHit) {
-      if (hoveredInteractiveEnt && hoveredInteractiveEnt !== iHit.ent) {
-        hoveredInteractiveEnt.interactive?.setHovered?.(null);
-      }
-      hoveredInteractiveEnt = iHit.ent;
-      hoveredInteractiveEnt.interactive?.setHovered?.(iHit.action);
-      const reading = liveFeedsById[iHit.ent.id] || null;
-      callbacks.onHoverCreation?.(iHit.ent.data, x, y, reading);
-      canvas.style.cursor = "pointer";
-      return;
+    if (selectedVillagerId && selectedVillagerId !== agent.id) {
+      villagerAgents.get(selectedVillagerId)?.setSelected(false);
     }
-
-    if (hoveredInteractiveEnt) {
-      hoveredInteractiveEnt.interactive?.setHovered?.(null);
-      hoveredInteractiveEnt = null;
-    }
-    const hovered = pickCreationAt(x, y);
-    const reading = hovered && hovered.id !== "__city_sign__" ? liveFeedsById[hovered.id] || null : null;
-    callbacks.onHoverCreation?.(hovered ? hovered.data : null, x, y, reading);
-    canvas.style.cursor = hovered ? "pointer" : idleCursor();
+    selectedVillagerId = agent.id;
+    agent.setSelected(true);
+    smtHologram.show(agent, acct, currentWorld?.smtTargets || [], {
+      furniproTarget: currentWorld?.furniproTarget ?? 40,
+      commserTarget: currentWorld?.commserTarget ?? 1_000_000,
+    });
+    callbacks.onSelectCharacter?.(agent.data);
   }
 
-  const handleFirstPersonTap = (clientX, clientY) => {
-    const charHit = pickCharacterAt(clientX, clientY);
-    if (charHit) {
-      selectCharacterById(charHit.id, false);
-      return;
-    }
-    const iHit = pickInteractiveAt(clientX, clientY);
-    if (iHit) {
-      highlightedId = iHit.ent.id;
-      const msg = iHit.ent.interactive?.trigger?.(iHit.action);
-      if (msg) {
-        callbacks.onInteractiveEvent?.(iHit.ent.data, msg);
-      } else {
-        callbacks.onSelectCreation?.(iHit.ent.data, liveFeedsById[iHit.ent.id] || null);
-      }
-      return;
-    }
-    const picked = pickCreationAt(clientX, clientY);
-    if (picked) {
-      if (picked.id !== "__city_sign__") {
-        highlightedId = picked.id;
-      }
-      picked.triggerEyeSpinFlourish?.();
-      picked.interactive?.onInspectFocus?.();
-      if (picked.id === "pusat-informasi-j370") {
-        callbacks.onOpenInfoCenter?.(picked.data);
-      } else {
-        callbacks.onSelectCreation?.(picked.data, liveFeedsById[picked.id] || null);
-      }
-    }
-  };
-
-  const endGesture = (e) => {
-    if (fp.active) {
-      if (fpTouchLook && fpTouchLook.id === e.pointerId) {
-        const wasTap = !fpTouchLook.moved && e.type === "pointerup";
-        fpTouchLook = null;
-        if (wasTap) handleFirstPersonTap(e.clientX, e.clientY);
-        return;
-      }
-      if (pointerGesture && pointerGesture.id === e.pointerId) {
-        const wasClickFp = !pointerGesture.moved && pointerGesture.button === 0 && e.type === "pointerup";
-        pointerGesture = null;
-        canvas.style.cursor = idleCursor();
-        if (wasClickFp) {
-          const locked = document.pointerLockElement === canvas;
-          const tapX = locked ? (canvas.clientWidth || window.innerWidth) * 0.5 : e.clientX;
-          const tapY = locked ? (canvas.clientHeight || window.innerHeight) * 0.5 : e.clientY;
-          handleFirstPersonTap(tapX, tapY);
-        }
-      }
-      return;
-    }
-
-    activePointers.delete(e.pointerId);
-
-    if (activePointers.size >= 2) {
-      multiPrev = computeTwoPointerSample();
-      return;
-    }
-
-    if (activePointers.size === 1) {
-      multiPrev = null;
-      const [remId, remPos] = activePointers.entries().next().value;
-      pointerGesture = {
-        id: remId,
-        kind: dragMode === "orbit" ? "orbit" : "pan",
-        button: 0,
-        startX: remPos.x,
-        startY: remPos.y,
-        lastX: remPos.x,
-        lastY: remPos.y,
-        moved: true,
-      };
-      return;
-    }
-
-    multiPrev = null;
-    const finishedMulti = hadMultiTouch;
-    hadMultiTouch = false;
-
-    if (!pointerGesture || pointerGesture.id !== e.pointerId) {
-      pointerGesture = null;
-      canvas.style.cursor = idleCursor();
-      return;
-    }
-
-    const wasClick = !finishedMulti && !pointerGesture.moved && pointerGesture.button === 0;
-    pointerGesture = null;
-    canvas.style.cursor = idleCursor();
-
-    if (wasClick) {
-      if (spotState.mode === "picking" || spotState.mode === "staked") {
-        const pickedExisting = spotState.mode === "staked" ? pickCreationAt(e.clientX, e.clientY) : null;
-        if (!pickedExisting) {
-          const g = screenToGround(e.clientX, e.clientY);
-          if (g) {
-            const [sx, sz] = snapToClearMeadowSpot(g[0], g[1], previewPlotRadius);
-            spotState.x = sx;
-            spotState.z = sz;
-            plotMarker.group.position.set(sx, 0, sz);
-            callbacks.onPickGroundSpot?.(sx, sz);
-          }
-          return;
-        }
-      }
-
-      if (spotState.mode === "hidden") {
-        const charHit = pickCharacterAt(e.clientX, e.clientY);
-        if (charHit) {
-          selectCharacterById(charHit.id, true);
-          return;
-        }
-        const iHit = pickInteractiveAt(e.clientX, e.clientY);
-        if (iHit) {
-          highlightedId = iHit.ent.id;
-          if (
-            Math.hypot(cam.goalTx - iHit.ent.x, cam.goalTz - iHit.ent.z) > 10.5 ||
-            cam.goalZoom < 1.38
-          ) {
-            focusOn(iHit.ent.x, iHit.ent.z, Math.max(1.88, cam.goalZoom));
-          }
-          const msg = iHit.ent.interactive?.trigger?.(iHit.action);
-          if (msg) {
-            callbacks.onInteractiveEvent?.(iHit.ent.data, msg);
-          } else {
-            callbacks.onSelectCreation?.(iHit.ent.data, liveFeedsById[iHit.ent.id] || null);
-          }
-          return;
-        }
-      }
-
-      const picked = pickCreationAt(e.clientX, e.clientY);
-      if (picked) {
-        if (picked.id !== "__city_sign__") {
-          highlightedId = picked.id;
-        }
-        picked.triggerEyeSpinFlourish?.();
-        const scaleCls = picked.data?.scaleClass;
-        let targetZoom =
-          scaleCls === "colossal" ? 0.86 : scaleCls === "large" ? 1.28 : scaleCls === "tiny" ? 2.0 : 1.55;
-        if (picked.interactive) {
-          targetZoom = Math.max(1.88, targetZoom);
-          picked.interactive.onInspectFocus?.();
-        }
-        focusOn(picked.x, picked.z, targetZoom);
-        if (picked.id === "pusat-informasi-j370") {
-          callbacks.onOpenInfoCenter?.(picked.data);
-        } else {
-          callbacks.onSelectCreation?.(picked.data, liveFeedsById[picked.id] || null);
-        }
-      }
-    }
-  };
-  canvas.addEventListener("pointerup", endGesture);
-  canvas.addEventListener("pointercancel", endGesture);
-  canvas.addEventListener("lostpointercapture", endGesture);
-  canvas.addEventListener("pointerleave", clearInteractiveHover);
-
-  const isKeyDown = (...tokens) => tokens.some((tk) => pressedKeys.has(tk));
-
-  window.addEventListener("blur", () => {
-    pressedKeys.clear();
-  });
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") {
-      pressedKeys.clear();
-    }
-  });
-
-  window.addEventListener("keyup", (e) => {
-    if (e.code) pressedKeys.delete(e.code);
-    if (e.key) pressedKeys.delete(String(e.key).toLowerCase());
-  });
-
-  function isEditableOrDialogElement(el) {
-    if (!el || typeof el !== "object") return false;
-    if (el.isContentEditable) return true;
-    const tag = typeof el.tagName === "string" ? el.tagName.toUpperCase() : "";
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-    if (typeof el.closest === "function" && el.closest("dialog[open]")) return true;
-    return false;
-  }
-
-  function isKeyboardBlockedByUi(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return true;
-    if (isEditableOrDialogElement(e.target)) return true;
-    if (isEditableOrDialogElement(document.activeElement)) return true;
-    if (document.querySelector?.("dialog[open]")) return true;
-    return false;
-  }
-
-  window.addEventListener("keydown", (e) => {
-    if (isKeyboardBlockedByUi(e)) return;
-
-    const lowerKey = e.key ? String(e.key).toLowerCase() : "";
-
-    if (!e.repeat && (e.code === "KeyE" || lowerKey === "e")) {
-      if (triggerActiveInteraction()) {
-        e.preventDefault();
-      }
-      return;
-    }
-
-    if (
-      !e.repeat &&
-      ((fp.active && (e.code === "KeyQ" || lowerKey === "q")) ||
-        e.code === "KeyG" ||
-        lowerKey === "g")
-    ) {
-      e.preventDefault();
-      triggerLocalWave();
-      return;
-    }
-
-    if (fp.active || controlledAccount) {
-      if (e.code === "Space" && e.target?.matches?.("button, a")) return;
-
-      if (e.code === "Space") {
-        e.preventDefault();
-        if (fp.active && !e.repeat && interiorSystem.isRiding()) {
-          hopOffCurrentVehicle();
-          return;
-        }
-        if (fp.active && !e.repeat && interiorSystem.isSitting()) {
-          const wake = interiorSystem.standUp();
-          if (wake?.ok && wake.pose) {
-            if (wake.pose.isInterior) {
-              fp.localX = wake.pose.x;
-              fp.localY = 0;
-              fp.localZ = wake.pose.z;
-            } else {
-              fp.x = wake.pose.x;
-              fp.z = wake.pose.z;
-            }
-          }
-          refreshInteractionTarget();
-          return;
-        }
-        if (fp.jumpY <= 0.002) {
-          fp.jumpVy = 5.2;
-        }
-      }
-
-      if (!fp.active && (lowerKey === "q" || lowerKey === "e")) {
-        cancelIntroSweep();
-        if (lowerKey === "q") cam.goalAz -= 0.14;
-        else if (lowerKey === "e") cam.goalAz += 0.14;
-        return;
-      }
-
-      if (e.code) pressedKeys.add(e.code);
-      if (lowerKey) pressedKeys.add(lowerKey);
-
-      if (
-        e.key === "ArrowUp" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowLeft" ||
-        e.key === "ArrowRight"
-      ) {
-        cancelIntroSweep();
-        e.preventDefault();
-      }
-      return;
-    }
-
-    if (
-      e.key === "ArrowLeft" ||
-      e.key === "ArrowRight" ||
-      e.key === "ArrowUp" ||
-      e.key === "ArrowDown" ||
-      lowerKey === "a" ||
-      lowerKey === "d" ||
-      lowerKey === "w" ||
-      lowerKey === "s" ||
-      lowerKey === "q" ||
-      lowerKey === "e"
-    ) {
-      cancelIntroSweep();
-    }
-    const step = 7 / Math.max(0.5, cam.zoom);
-    if (e.key === "ArrowLeft" || lowerKey === "a") cam.goalTx -= step;
-    else if (e.key === "ArrowRight" || lowerKey === "d") cam.goalTx += step;
-    else if (e.key === "ArrowUp" || lowerKey === "w") cam.goalTz -= step;
-    else if (e.key === "ArrowDown" || lowerKey === "s") cam.goalTz += step;
-    else if (lowerKey === "q") cam.goalAz -= 0.14;
-    else if (lowerKey === "e") cam.goalAz += 0.14;
-    clampTarget();
-  });
-
-  function focusOn(x, z, zoom = 1.45) {
-    cancelIntroSweep();
-    cam.goalTx = x;
-    cam.goalTz = z;
-    cam.goalZoom = zoom;
-    clampTarget();
-  }
-
-  function setCameraPose({ tx, tz, zoom, az, el, ty, instant = true } = {}) {
-    cancelIntroSweep();
-    if (fp.active) exitFirstPerson(false);
-    if (typeof tx === "number") cam.goalTx = tx;
-    if (typeof tz === "number") cam.goalTz = tz;
-    if (typeof zoom === "number") cam.goalZoom = Math.min(3.4, Math.max(0.22, zoom));
-    if (typeof az === "number") cam.goalAz = az;
-    if (typeof el === "number") cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, el));
-    cam.goalTy = typeof ty === "number" ? ty : lowAngleTargetY(cam.goalEl);
-    clampTarget();
-    if (instant) {
-      cam.tx = cam.goalTx;
-      cam.ty = cam.goalTy;
-      cam.tz = cam.goalTz;
-      cam.zoom = cam.goalZoom;
-      cam.az = cam.goalAz;
-      cam.el = cam.goalEl;
-    }
-  }
-
-  function focusCreationById(id) {
-    const ent = ensureCreationBuilt(id);
+  function focusOnCreation(creationId) {
+    if (!creationId) return;
+    const ent = creationEntities.get(creationId) || ensureCreationBuilt(creationId);
     if (!ent) return;
-    highlightedId = id;
-    ent.triggerEyeSpinFlourish?.();
+    cancelIntroSweep("orbit");
     if (fp.active) {
-      if (interiorSystem.isInside()) {
-        exitCurrentBuilding();
-      }
-      if (interiorSystem.isRiding()) {
-        hopOffCurrentVehicle();
-      }
-      if (interiorSystem.isSitting()) {
-        interiorSystem.standUp();
-      }
-      const stand = Math.max(7.5, (ent.footprintRadius || 3.4) + 5.0);
-      placeFirstPersonNear(ent.x, ent.z, fp.yaw, stand, ent.topY);
-      refreshInteractionTarget();
-      return;
+      exitFirstPersonToOverview();
     }
-    const altOffset = ent.y > 1 ? ent.y / Math.max(0.35, Math.tan(cam.el)) : 0;
-    const projX = ent.x - Math.sin(cam.az) * altOffset;
-    const projZ = ent.z - Math.cos(cam.az) * altOffset;
-    const scaleCls = ent.data?.scaleClass;
-    let zoom =
-      ent.y > 4
-        ? 1.22
-        : scaleCls === "colossal"
-          ? 0.86
-          : scaleCls === "large"
-            ? 1.28
-            : scaleCls === "tiny"
-              ? 2.05
-              : 1.62;
-    if (ent.interactive) {
-      zoom = Math.max(1.88, zoom);
-      ent.interactive.onInspectFocus?.();
-    }
-    focusOn(projX, projZ, zoom);
+    clearCharacterSelection();
+    highlightedId = creationId;
+    cam.goalTx = ent.x;
+    cam.goalTz = ent.z;
+    cam.goalZoom = Math.max(cam.goalZoom, 1.38);
+    clampTarget();
   }
 
-  function handleResize() {
-    const w = Math.max(320, window.innerWidth);
-    const h = Math.max(240, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
-    renderer.setSize(w, h, false);
+  function setControlledAccount(account) {
+    controlledAccount = account || null;
+    for (const [id, ag] of villagerAgents.entries()) {
+      ag.setControlledByLocal(Boolean(controlledAccount?.villagerId && id === controlledAccount.villagerId));
+    }
+  }
+
+  function updateLocalAppearance(nextAppearance) {
+    localAppearance = sanitizeAppearance(nextAppearance || {});
+    localAvatarRig.rebuild(localAppearance);
+    localAvatarRig.setFirstPersonMode(fp.active);
+    if (localNameplate) {
+      localNameplate.position.set(0, computeNameplateHeight(localAppearance, 0.145), 0);
+    }
+  }
+
+  function triggerWaveEmote() {
+    waveTimer = 1.6;
+  }
+
+  function syncRemotePlayers(playersList) {
+    remotePlayers.syncPlayers(playersList || []);
+  }
+
+  function resetCamera() {
+    cancelIntroSweep("orbit");
+    if (fp.active) {
+      exitFirstPersonToOverview();
+    }
+    clearCharacterSelection();
+    highlightedId = null;
+    const homeZoom = getHomeZoom();
+    cam.goalTx = HOME_TX;
+    cam.goalTy = 0;
+    cam.goalTz = HOME_TZ;
+    cam.goalZoom = homeZoom;
+    cam.goalAz = HOME_AZ;
+    cam.goalEl = HOME_EL;
+    cam.tx = HOME_TX;
+    cam.ty = 0;
+    cam.tz = HOME_TZ;
+    cam.zoom = homeZoom;
+    cam.az = HOME_AZ;
+    cam.el = HOME_EL;
+  }
+
+  function onResize() {
+    const w = canvas.clientWidth || window.innerWidth || 1280;
+    const h = Math.max(1, canvas.clientHeight || window.innerHeight || 800);
     const aspect = w / h;
+    const nextMaxDpr = isSoftwareGpu ? 1 : isLowTierGpu ? 1.5 : w > 2560 && !ogMode ? 1.65 : 2;
+    if (nextMaxDpr !== activeMaxDpr) {
+      activeMaxDpr = nextMaxDpr;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
+    }
     camera.left = -BASE_FRUSTUM * aspect;
     camera.right = BASE_FRUSTUM * aspect;
     camera.top = BASE_FRUSTUM;
     camera.bottom = -BASE_FRUSTUM;
     camera.updateProjectionMatrix();
-    fpCamera.aspect = aspect;
     if (!introSweep.usingFpCam) {
-      fpCamera.fov = aspect < 0.8 ? 72 : 62;
+      fpCamera.fov = getBaseFpFov();
     }
+    fpCamera.aspect = aspect;
     fpCamera.updateProjectionMatrix();
-    if (composer && usePostProcessing) {
+    renderer.setSize(w, h, false);
+    if (composer) {
       composer.setSize(w, h);
-      gtaoPass?.setSize(w, h);
-      bloomPass?.setSize?.(w, h);
-      smaaPass?.setSize(w, h);
-      syncComposerCamera(fp.active || introSweep.usingFpCam ? fpCamera : camera);
     }
-    if (ogMode && currentWorld) {
-      frameActiveWorldForOg();
+    if (smaaPass) {
+      smaaPass.setSize(w, h);
+    }
+    if (!ogMode && !fp.active && !introSweep.active && cam.goalZoom === cam.zoom) {
+      cam.goalZoom = getHomeZoom();
     }
   }
-  window.addEventListener("resize", handleResize);
+  window.addEventListener("resize", onResize);
 
-  const lightUp = new THREE.Vector3(0, 1, 0);
-  const lightDir = SUN_OFFSET.clone().normalize();
-  const lightRight = new THREE.Vector3().crossVectors(lightUp, lightDir).normalize();
-  const lightOrthoUp = new THREE.Vector3().crossVectors(lightDir, lightRight).normalize();
-  const tmpSunFocus = new THREE.Vector3();
-  const tmpSunSnapped = new THREE.Vector3();
-
-  function updateTexelSnappedSun(tx, tz) {
-    const texelSize = (SHADOW_HALF * 2) / SHADOW_RES;
-    tmpSunFocus.set(tx, 0, tz);
-    const projR = Math.round(tmpSunFocus.dot(lightRight) / texelSize) * texelSize;
-    const projU = Math.round(tmpSunFocus.dot(lightOrthoUp) / texelSize) * texelSize;
-    const projD = tmpSunFocus.dot(lightDir);
-
-    tmpSunSnapped
-      .set(0, 0, 0)
-      .addScaledVector(lightRight, projR)
-      .addScaledVector(lightOrthoUp, projU)
-      .addScaledVector(lightDir, projD);
-
-    sun.target.position.copy(tmpSunSnapped);
-    sun.position.copy(tmpSunSnapped).add(SUN_OFFSET);
-    sun.target.updateMatrixWorld();
-  }
-
+  let rafId = 0;
   let lastNow = performance.now();
-  let bootWaitElapsed = 0;
-  let lastReportedAz = NaN;
-  let lastReportedHome = null;
+  let simTime = 0;
+  let lastHudPush = 0;
   let frameTick = 0;
-  let govFrameCount = 0;
-  let govFrameMsAccum = 0;
-  const simCtx = {
-    vehicles: cachedVehicles,
-    buildings: cachedBuildings,
-    focusX: 0,
-    focusZ: 0,
-    frameTick: 0,
-  };
+  let lastShadowSnapX = Infinity;
+  let lastShadowSnapZ = Infinity;
+  let avgFrameMs = 16.7;
+  let adaptiveScaleCooldown = 0;
 
-  function animate(now) {
-    requestAnimationFrame(animate);
-    if (!ogMode && document.visibilityState === "hidden") {
-      lastNow = now;
+  function stepFirstPersonMovement(dt, t) {
+    if (!fp.active) return;
+
+    if (interiorSystem?.isInside?.()) {
+      const insideMove = interiorSystem.stepInsideMovement(dt, pressedKeys, fpJoystick, fpCamera);
+      if (insideMove) {
+        fp.x = insideMove.x;
+        fp.y = insideMove.y;
+        fp.z = insideMove.z;
+        fp.feetY = insideMove.feetY;
+        fp.horizSpeed = insideMove.speed;
+        fp.sprinting = false;
+        fp.yaw = fp.goalYaw = insideMove.yaw;
+        fp.pitch = fp.goalPitch = insideMove.pitch;
+        fp.bobPhase += insideMove.speed * dt * 1.45;
+        localAvatarRig.root.position.set(fp.x, fp.feetY, fp.z);
+        localAvatarRig.root.rotation.set(0, fp.yaw + Math.PI, 0);
+        const walkFactor = Math.min(1, insideMove.speed / 4.2);
+        localAvatarRig.animate(t, walkFactor, fp.bobPhase, false, false, waveTimer > 0);
+      }
       return;
     }
 
-    const rawDeltaMs = now - lastNow;
-    const dt = Math.min(0.05, Math.max(0.001, rawDeltaMs / 1000));
+    if (interiorSystem?.isRiding?.()) {
+      const ridingRes = interiorSystem.stepRidingVehicle(dt, fpCamera, localAvatarRig.root);
+      if (ridingRes) {
+        fp.x = ridingRes.x;
+        fp.y = ridingRes.y;
+        fp.z = ridingRes.z;
+        fp.feetY = ridingRes.feetY;
+        fp.horizSpeed = ridingRes.speed;
+        fp.sprinting = false;
+        fp.yaw = fp.goalYaw = ridingRes.yaw;
+        fp.pitch = fp.goalPitch = ridingRes.pitch;
+        localAvatarRig.animate(t, 0, fp.bobPhase, false, false, waveTimer > 0);
+      }
+      return;
+    }
+
+    const turnSpeed = 2.05;
+    if (pressedKeys.has("ArrowLeft") || pressedKeys.has("KeyQ")) {
+      fp.goalYaw += turnSpeed * dt;
+    }
+    if (pressedKeys.has("ArrowRight")) {
+      fp.goalYaw -= turnSpeed * dt;
+    }
+
+    const turnLerp = Math.min(1, dt * 14);
+    fp.yaw += (fp.goalYaw - fp.yaw) * turnLerp;
+    fp.pitch += (fp.goalPitch - fp.pitch) * turnLerp;
+
+    let moveFwd = fpJoystick.fwd;
+    let moveRight = fpJoystick.right;
+    if (pressedKeys.has("KeyW") || pressedKeys.has("ArrowUp")) moveFwd += 1;
+    if (pressedKeys.has("KeyS") || pressedKeys.has("ArrowDown")) moveFwd -= 1;
+    if (pressedKeys.has("KeyD")) moveRight += 1;
+    if (pressedKeys.has("KeyA")) moveRight -= 1;
+
+    const len = Math.hypot(moveFwd, moveRight);
+    if (len > 1) {
+      moveFwd /= len;
+      moveRight /= len;
+    }
+
+    const sprinting = Boolean(pressedKeys.has("ShiftLeft") || pressedKeys.has("ShiftRight"));
+    const walkSpeed = sprinting ? 12.2 : 7.4;
+
+    const fwdX = -Math.sin(fp.yaw);
+    const fwdZ = -Math.cos(fp.yaw);
+    const rightX = Math.cos(fp.yaw);
+    const rightZ = -Math.sin(fp.yaw);
+
+    const wishVx = (fwdX * moveFwd + rightX * moveRight) * walkSpeed;
+    const wishVz = (fwdZ * moveFwd + rightZ * moveRight) * walkSpeed;
+
+    const accel = len > 0.01 ? 14 : 11;
+    const blend = Math.min(1, dt * accel);
+    fp.vx += (wishVx - fp.vx) * blend;
+    fp.vz += (wishVz - fp.vz) * blend;
+
+    const candX = fp.x + fp.vx * dt;
+    const candZ = fp.z + fp.vz * dt;
+    const [resolvedX, resolvedZ] = resolveWalkPosition(candX, candZ, fp.feetY);
+
+    if (Math.abs(resolvedX - candX) > 0.002) fp.vx = 0;
+    if (Math.abs(resolvedZ - candZ) > 0.002) fp.vz = 0;
+
+    fp.x = resolvedX;
+    fp.z = resolvedZ;
+
+    const floorY = getWalkFloorHeight(fp.x, fp.z);
+    if (fp.jumpVy > 0 || fp.jumpY > 0 || floorY > fp.feetY + 0.015) {
+      if (floorY > fp.feetY + 0.015 && fp.jumpY <= 0.01 && fp.jumpVy <= 0.01) {
+        fp.jumpVy = 5.4;
+      }
+      fp.jumpVy -= 16.5 * dt;
+      fp.jumpY += fp.jumpVy * dt;
+      const nextFeet = fp.feetY + fp.jumpY;
+      if (nextFeet <= floorY) {
+        fp.feetY = floorY;
+        fp.jumpY = 0;
+        fp.jumpVy = 0;
+      }
+    } else {
+      fp.feetY += (floorY - fp.feetY) * Math.min(1, dt * 18);
+      fp.jumpY = 0;
+      fp.jumpVy = 0;
+    }
+
+    const curFeetY = fp.feetY + fp.jumpY;
+    const horizSpeed = Math.hypot(fp.vx, fp.vz);
+    fp.horizSpeed = horizSpeed;
+    fp.sprinting = sprinting && horizSpeed > 1.2;
+    const moveFactor = Math.min(1, horizSpeed / 7.4);
+    fp.bobPhase += horizSpeed * dt * 1.45;
+    const bobOffset =
+      fp.jumpY > 0.01 ? 0 : Math.sin(fp.bobPhase * 2) * 0.055 * moveFactor;
+
+    fp.y = curFeetY + FP_EYE_HEIGHT + bobOffset;
+    fpCamera.position.set(fp.x, fp.y, fp.z);
+    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
+    fpCamera.updateMatrixWorld();
+
+    skyDome.visible = true;
+    skyDome.position.set(fp.x, 0, fp.z);
+
+    localAvatarRig.root.position.set(fp.x, curFeetY, fp.z);
+    localAvatarRig.root.rotation.set(0, fp.yaw + Math.PI, 0);
+    localAvatarRig.animate(
+      t,
+      moveFactor,
+      fp.bobPhase,
+      sprinting && horizSpeed > 1.2,
+      fp.jumpY > 0.03,
+      waveTimer > 0,
+    );
+  }
+
+  function stepFrame(now) {
+    rafId = requestAnimationFrame(stepFrame);
+    const rawDt = (now - lastNow) / 1000;
     lastNow = now;
-    const t = now * 0.001;
-    frameTick = (frameTick + 1) | 0;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt));
+    const frameMs = Math.min(120, Math.max(4, rawDt * 1000));
+    avgFrameMs = avgFrameMs * 0.9 + frameMs * 0.1;
+    frameTick++;
+
+    if (!ogMode && !isSoftwareGpu && !isTouchDevice) {
+      if (adaptiveScaleCooldown > 0) {
+        adaptiveScaleCooldown -= dt;
+      } else if (avgFrameMs > 28 && activeMaxDpr > 1.0) {
+        activeMaxDpr = Math.max(1.0, Number((activeMaxDpr - 0.25).toFixed(2)));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
+        onResize();
+        adaptiveScaleCooldown = 2.0;
+      } else if (avgFrameMs < 14.5 && activeMaxDpr < 1.85) {
+        activeMaxDpr = Math.min(1.85, Number((activeMaxDpr + 0.15).toFixed(2)));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
+        onResize();
+        adaptiveScaleCooldown = 3.0;
+      }
+    }
 
     if (waveTimer > 0) {
       waveTimer = Math.max(0, waveTimer - dt);
     }
-    if (pressedKeys.size > 0 && document.querySelector?.("dialog[open]")) {
-      pressedKeys.clear();
-    }
 
-    // Dynamic quality governor: step down heavy post-FX / high-DPI on struggling laptops
-    if (!ogMode && !isStreamingCreations && currentWorld && rawDeltaMs > 4 && rawDeltaMs < 240) {
-      govFrameCount++;
-      govFrameMsAccum += rawDeltaMs;
-      if (govFrameCount >= 75) {
-        const avgMs = govFrameMsAccum / govFrameCount;
-        govFrameCount = 0;
-        govFrameMsAccum = 0;
-        if (usePostProcessing && avgMs > 26.5) {
-          usePostProcessing = false;
-        } else if (!usePostProcessing && activeMaxDpr > 1.25 && avgMs > 29.0) {
-          activeMaxDpr = 1.25;
-          handleResize();
-        }
-      }
+    const paused = Boolean(currentWorld?.paused);
+    if (!paused) {
+      simTime += dt;
     }
-
+    const t = simTime;
     grassUniforms.uTime.value = t;
-    citySignboard.stepCount(dt, !introSweep.active || introSweep.elapsed >= 0.24);
-    if (!ogMode && !prefersReducedMotion) {
-      floatingSkyBanner.step(t);
-    }
+    floatingSkyBanner.step(t);
+    citySignboard.stepCount(dt, !introSweep.active || introSweep.elapsed >= introSweep.holdSec * 0.5);
 
-    // 1. Step all world entities (vehicles, contraptions, landmarks) & villagers FIRST
-    // so passenger riding poses, doorway beacons, and remote peers lock onto exact frame-t transforms!
-    const preInside = interiorSystem.isInside();
-    const preFocusX = fp.active ? fp.x : cam.tx;
-    const preFocusZ = fp.active ? fp.z : cam.tz;
-    const preActiveAz = fp.active ? fp.yaw : cam.az;
-    const preViewerPos = fp.active && !preInside ? fp : null;
+    if (introSweep.active && !ogMode) {
+      introSweep.elapsed += dt;
+      const e = introSweep.elapsed;
+      const t1Start = introSweep.holdSec;
+      const t1End = t1Start + introSweep.panDurSec;
+      const t2End = t1End + introSweep.orbitDurSec;
+      const t3End = t2End + introSweep.walkDurSec;
 
-    rebuildSceneListsIfNeeded();
-    simCtx.vehicles = cachedVehicles;
-    simCtx.buildings = cachedBuildings;
-    simCtx.focusX = preFocusX;
-    simCtx.focusZ = preFocusZ;
-    simCtx.frameTick = frameTick;
-
-    for (let i = 0; i < cachedAllEntities.length; i++) {
-      cachedAllEntities[i].step(
-        dt,
-        t,
-        cachedAllEntities,
-        cachedPonds,
-        preActiveAz,
-        preViewerPos,
-        simCtx,
-      );
-    }
-
-    // Global Solid-Body Vehicle Clash Solver & Self-Restoration Pass (before villagers & riding poses!)
-    if (cachedVehicles.length > 0) {
-      stepWorldVehiclePhysicsPass({
-        dt,
-        t,
-        vehicleEntities: cachedVehicles,
-        buildingEntities: cachedBuildings,
-        pondProps: cachedPonds,
-        allEntities: cachedAllEntities,
-        citySignPos: CITY_SIGN_POS,
-        clampPointToIslandFn: clampPointToIsland,
-        onTrafficIncident: !ogMode ? callbacks.onTrafficIncident : null,
-      });
-    }
-
-    for (let i = 1; i < cachedVillagerObstacles.length; i++) {
-      const obs = cachedVillagerObstacles[i];
-      if (obs.ent && !obs.ent.staticRootFrozen) {
-        obs.x = obs.ent.x;
-        obs.z = obs.ent.z;
-      }
-    }
-
-    const peerControlledVillagerIds = remotePlayers.getControlledVillagerIds();
-    for (let i = 0; i < cachedVillagers.length; i++) {
-      const ag = cachedVillagers[i];
-      ag.setControlledByPeer(peerControlledVillagerIds.has(ag.id));
-      ag.step(
-        dt,
-        t,
-        cachedVehicles,
-        cachedPonds,
-        cachedVillagers,
-        cachedVillagerObstacles,
-      );
-    }
-
-    // 2. Gather first-person movement inputs & step interiors/transit system
-    let inFwd = 0;
-    let inRight = 0;
-    let sprint = false;
-    if (fp.active) {
-      inFwd = fpJoystick.fwd;
-      inRight = fpJoystick.right;
-      if (isKeyDown("KeyW", "w", "ArrowUp", "arrowup")) inFwd += 1;
-      if (isKeyDown("KeyS", "s", "ArrowDown", "arrowdown")) inFwd -= 1;
-      if (isKeyDown("KeyD", "d")) inRight += 1;
-      if (isKeyDown("KeyA", "a")) inRight -= 1;
-      sprint = isKeyDown("ShiftLeft", "ShiftRight", "shift");
-
-      if (interiorSystem.isSitting()) {
-        const wake = interiorSystem.handleMovementWake(
-          Math.hypot(inFwd, inRight),
-          fp.jumpY > 0.02 || fp.jumpVy > 0,
-        );
-        if (wake?.ok && wake.pose) {
-          if (wake.pose.isInterior) {
-            fp.localX = wake.pose.x;
-            fp.localY = 0;
-            fp.localZ = wake.pose.z;
-          } else {
-            fp.x = wake.pose.x;
-            fp.z = wake.pose.z;
-          }
+      if (e < t1Start) {
+        cam.tx = introSweep.fromTx;
+        cam.ty = introSweep.fromTy;
+        cam.tz = introSweep.fromTz;
+        cam.zoom = introSweep.fromZoom;
+        cam.az = introSweep.fromAz;
+        cam.el = introSweep.fromEl;
+      } else if (e < t1End) {
+        if (!introSweep.firedPan) {
+          introSweep.firedPan = true;
+          callbacks.onIntroStageChange?.("pan");
         }
-      }
-    }
-
-    if (!ogMode) {
-      interiorSystem.step(
-        dt,
-        t,
-        fp.active ? { inFwd, inRight, jumping: fp.jumpY > 0.02 } : null,
-      );
-    }
-
-    const reportFpCameraChange = (txVal, tzVal) => {
-      const azDeltaFromHome = wrapPi(fp.yaw - HOME_AZ);
-      if (
-        callbacks.onCameraChange &&
-        (Number.isNaN(lastReportedAz) ||
-          Math.abs(fp.yaw - lastReportedAz) > 0.004 ||
-          lastReportedHome !== false)
-      ) {
-        lastReportedAz = fp.yaw;
-        lastReportedHome = false;
-        callbacks.onCameraChange({
-          az: fp.yaw,
-          el: fp.pitch,
-          zoom: 1,
-          tx: txVal,
-          tz: tzVal,
-          azDeltaFromHome,
-          isHome: false,
-          fpActive: true,
-        });
-      }
-    };
-
-    // 3. Update active camera (Walk / Ride / Interior / Seated / Aerial) & local embodied character
-    if (fp.active) {
-      const turnRate = 1.95;
-      if (isKeyDown("ArrowLeft", "arrowleft")) {
-        fp.goalYaw += turnRate * dt;
-      }
-      if (isKeyDown("ArrowRight", "arrowright")) {
-        fp.goalYaw -= turnRate * dt;
-      }
-      if (isKeyDown("PageUp", "pageup")) {
-        fp.goalPitch = Math.min(FP_MAX_PITCH, fp.goalPitch + 1.15 * dt);
-      }
-      if (isKeyDown("PageDown", "pagedown")) {
-        fp.goalPitch = Math.max(FP_MIN_PITCH, fp.goalPitch - 1.15 * dt);
-      }
-
-      const lookDamp = 1 - Math.exp(-dt * 20);
-      const rideState = interiorSystem.isRiding() ? interiorSystem.getRidingState() : null;
-      const rPose = rideState
-        ? interiorSystem.computePassengerPose(rideState.rideId, rideState.seat)
-        : null;
-
-      if (rideState && !rPose) {
-        hopOffCurrentVehicle();
-      }
-
-      if (rPose) {
-        if (rPose.deltaYaw) {
-          fp.yaw += rPose.deltaYaw;
-          fp.goalYaw += rPose.deltaYaw;
+        const p = smootherstep01((e - t1Start) / introSweep.panDurSec);
+        cam.tx = introSweep.fromTx + (HOME_TX - introSweep.fromTx) * p;
+        cam.ty = introSweep.fromTy * (1 - p);
+        cam.tz = introSweep.fromTz + (HOME_TZ - introSweep.fromTz) * p;
+        cam.zoom = introSweep.fromZoom + (initialHomeZoom - introSweep.fromZoom) * p;
+        cam.az = introSweep.fromAz + (HOME_AZ - introSweep.fromAz) * p;
+        cam.el = introSweep.fromEl + (HOME_EL - introSweep.fromEl) * p;
+      } else if (e < t2End) {
+        if (!introSweep.firedOrbit) {
+          introSweep.firedOrbit = true;
+          callbacks.onIntroStageChange?.("orbit");
         }
-        fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
-        fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
+        const p = smootherstep01((e - t1End) / introSweep.orbitDurSec);
+        const arc = Math.sin(p * Math.PI);
+        cam.tx = HOME_TX;
+        cam.ty = 0;
+        cam.tz = HOME_TZ;
+        cam.az = HOME_AZ + Math.sin(p * Math.PI * 2) * 0.24;
+        cam.el = HOME_EL - arc * 0.14;
+        cam.zoom = initialHomeZoom * (1 + arc * 0.08);
+      } else if (e < t3End) {
+        if (!introSweep.firedWalk) {
+          introSweep.firedWalk = true;
+          introSweep.usingFpCam = true;
+          skyDome.visible = true;
+          fpCamera.fov = getBaseFpFov();
+          fpCamera.near = 0.14;
+          fpCamera.far = 820;
+          fpCamera.updateProjectionMatrix();
+          syncComposerCamera(fpCamera);
+          callbacks.onIntroStageChange?.("walk");
+        }
+        const p = smootherstep01((e - t2End) / introSweep.walkDurSec);
+        const inv = 1 - p;
+        const smooth = inv * inv * (3 - 2 * inv);
 
-        fp.x = rPose.x;
-        fp.z = rPose.z;
-        fp.feetY = rPose.y;
-        fp.y = rPose.eyeY;
-        fp.vx = 0;
-        fp.vz = 0;
-        fp.jumpY = 0;
-        fp.jumpVy = 0;
-        fp.horizSpeed = 0;
-        fp.sprinting = false;
+        const rStart = 54;
+        const rEnd = 22;
+        const rad = rEnd + (rStart - rEnd) * smooth;
+        const sweepAz = HOME_AZ + 0.14 * smooth;
+        const sweepEl = 0.42 + 0.16 * smooth;
 
-        fpCamera.position.set(rPose.eyeX, rPose.eyeY, rPose.eyeZ);
-        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
+        const aerialX = HOME_TX + rad * Math.sin(sweepAz) * Math.cos(sweepEl);
+        const aerialY = Math.max(3.6, rad * Math.sin(sweepEl));
+        const aerialZ = HOME_TZ + rad * Math.cos(sweepAz) * Math.cos(sweepEl);
+
+        const walkFeetY = getIslandGroundHeight(introSweep.walkX, introSweep.walkZ);
+        const walkEyeY = walkFeetY + FP_EYE_HEIGHT;
+
+        fp.x = introSweep.walkX;
+        fp.z = introSweep.walkZ;
+        fp.feetY = walkFeetY;
+        fp.y = walkEyeY;
+        fp.yaw = introSweep.walkYaw;
+        fp.pitch = introSweep.walkPitch;
+
+        const camX = aerialX * smooth + introSweep.walkX * p;
+        const camY = aerialY * smooth + walkEyeY * p;
+        const camZ = aerialZ * smooth + introSweep.walkZ * p;
+
+        fpCamera.position.set(camX, camY, camZ);
+        skyDome.position.set(camX, 0, camZ);
+
+        const lookAimX = HOME_TX * smooth + (introSweep.walkX - Math.sin(introSweep.walkYaw) * 8) * p;
+        const lookAimY = 0.8 * smooth + (walkEyeY + Math.sin(introSweep.walkPitch) * 8) * p;
+        const lookAimZ = HOME_TZ * smooth + (introSweep.walkZ - Math.cos(introSweep.walkYaw) * 8) * p;
+
+        fpCamera.lookAt(lookAimX, lookAimY, lookAimZ);
         fpCamera.updateMatrixWorld();
-
-        sun.intensity = 2.25;
-        hemi.intensity = 1.12;
-        skyDome.visible = true;
-        skyDome.position.set(rPose.x, 0, rPose.z);
-        oceanMesh.position.set(rPose.x, -0.56, rPose.z);
-        grassUniforms.uFocusXZ.value.set(rPose.x, rPose.z);
-        grassUniforms.uHorizonRange.value.set(96, 238);
-        updateTexelSnappedSun(
-          rPose.x - Math.sin(fp.yaw) * 18,
-          rPose.z - Math.cos(fp.yaw) * 18,
-        );
-        reportFpCameraChange(rPose.x, rPose.z);
-
-        localAvatarRig.root.visible = !ogMode;
-        localAvatarRig.root.position.set(
-          rPose.x,
-          Math.min(rPose.y, rPose.eyeY - 1.24),
-          rPose.z,
-        );
-        localAvatarRig.applyPose({
-          dt,
-          t,
-          yaw: fp.yaw,
-          pitch: fp.pitch,
-          speed: 0,
-          anim: "ride",
-          jumpY: 0,
-          waveTimer,
-          isFirstPerson: true,
-        });
-      } else if (interiorSystem.isInside()) {
-        fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
-        fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
-
-        sun.intensity = 0.28;
-        hemi.intensity = 0.68;
-        skyDome.visible = true;
-        skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
-
-        const sPose = interiorSystem.isSitting() ? interiorSystem.getSeatPose() : null;
-        if (sPose) {
-          fp.localX = sPose.x;
-          fp.localY = sPose.y;
-          fp.localZ = sPose.z;
-          fp.vx = 0;
-          fp.vz = 0;
-          fp.jumpY = 0;
-          fp.jumpVy = 0;
-          fp.horizSpeed = 0;
-          fp.sprinting = false;
-          fp.y = sPose.worldEyeY;
-
-          fpCamera.position.set(sPose.worldX, sPose.worldEyeY, sPose.worldZ);
-          fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-          fpCamera.updateMatrixWorld();
-
-          localAvatarRig.root.visible = !ogMode;
-          localAvatarRig.root.position.set(
-            sPose.worldX,
-            Math.min(sPose.worldY, sPose.worldEyeY - 1.24),
-            sPose.worldZ,
-          );
-          localAvatarRig.applyPose({
-            dt,
-            t,
-            yaw: fp.yaw,
-            pitch: fp.pitch,
-            speed: 0,
-            anim: "sit",
-            jumpY: 0,
-            waveTimer,
-            isFirstPerson: true,
-          });
-        } else {
-          const maxSpeed = sprint ? 6.8 : 4.6;
-          const fwdX = -Math.sin(fp.yaw);
-          const fwdZ = -Math.cos(fp.yaw);
-          const rightX = Math.cos(fp.yaw);
-          const rightZ = -Math.sin(fp.yaw);
-
-          let wishVx = 0;
-          let wishVz = 0;
-          const inMag = Math.hypot(inFwd, inRight);
-          if (inMag > 0.02) {
-            const scale = Math.min(1, inMag) / inMag;
-            const nf = inFwd * scale;
-            const nr = inRight * scale;
-            wishVx = (fwdX * nf + rightX * nr) * maxSpeed;
-            wishVz = (fwdZ * nf + rightZ * nr) * maxSpeed;
-          }
-
-          const velDamp = 1 - Math.exp(-dt * 14);
-          fp.vx += (wishVx - fp.vx) * velDamp;
-          fp.vz += (wishVz - fp.vz) * velDamp;
-
-          const prevLX = fp.localX;
-          const prevLZ = fp.localZ;
-          const [nx, nz] = interiorSystem.resolveInteriorWalkPosition(
-            fp.localX + fp.vx * dt,
-            fp.localZ + fp.vz * dt,
-          );
-          fp.localX = nx;
-          fp.localZ = nz;
-
-          if (fp.jumpY > 0 || fp.jumpVy > 0) {
-            fp.jumpY += fp.jumpVy * dt;
-            fp.jumpVy -= 15.5 * dt;
-            if (fp.jumpY <= 0) {
-              fp.jumpY = 0;
-              fp.jumpVy = 0;
-            }
-          }
-
-          const floorY = interiorSystem.getInteriorFloorHeight?.(fp.localX, fp.localZ) || 0;
-          fp.localY = floorY + fp.jumpY;
-
-          const horizSpeed = Math.hypot(fp.localX - prevLX, fp.localZ - prevLZ) / Math.max(0.001, dt);
-          fp.horizSpeed = horizSpeed;
-          fp.sprinting = sprint && horizSpeed > 5.4;
-
-          const bobBlend = prefersReducedMotion || fp.jumpY > 0.02 ? 0 : Math.min(1, horizSpeed / 4.4);
-          if (bobBlend > 0.02) {
-            fp.bobPhase += dt * (7.0 + horizSpeed * 0.5);
-          }
-          const bobY = Math.sin(fp.bobPhase * 2) * 0.032 * bobBlend;
-          const swayX = Math.cos(fp.bobPhase) * 0.014 * bobBlend;
-
-          const worldX = INTERIOR_ORIGIN.x + fp.localX;
-          const worldZ = INTERIOR_ORIGIN.z + fp.localZ;
-          const worldFeetY = INTERIOR_ORIGIN.y + fp.localY;
-          fp.y = worldFeetY + FP_EYE_HEIGHT + bobY;
-
-          fpCamera.position.set(worldX + rightX * swayX, fp.y, worldZ + rightZ * swayX);
-          fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-          fpCamera.updateMatrixWorld();
-
-          const indoorAnim =
-            fp.jumpY > 0.03
-              ? "jump"
-              : fp.sprinting
-                ? "run"
-                : horizSpeed > 0.35
-                  ? "walk"
-                  : waveTimer > 0
-                    ? "wave"
-                    : "idle";
-
-          localAvatarRig.root.visible = !ogMode;
-          localAvatarRig.root.position.set(worldX, worldFeetY, worldZ);
-          localAvatarRig.applyPose({
-            dt,
-            t,
-            yaw: fp.yaw,
-            pitch: fp.pitch,
-            speed: horizSpeed,
-            anim: indoorAnim,
-            jumpY: fp.jumpY,
-            waveTimer,
-            isFirstPerson: true,
-          });
-        }
-        reportFpCameraChange(fp.x, fp.z);
-      } else if (interiorSystem.isSitting()) {
-        fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
-        fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
-
-        const sPose = interiorSystem.getSeatPose();
-        const gY = getIslandGroundHeight(sPose.x, sPose.z);
-        const seatWorldY = gY + sPose.y;
-        const eyeWorldY = gY + sPose.eyeY;
-
-        fp.x = sPose.x;
-        fp.z = sPose.z;
-        fp.feetY = seatWorldY;
-        fp.y = eyeWorldY;
-        fp.vx = 0;
-        fp.vz = 0;
-        fp.jumpY = 0;
-        fp.jumpVy = 0;
-        fp.horizSpeed = 0;
-        fp.sprinting = false;
-
-        fpCamera.position.set(sPose.x, eyeWorldY, sPose.z);
-        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-        fpCamera.updateMatrixWorld();
-
-        sun.intensity = 2.25;
-        hemi.intensity = 1.12;
-        skyDome.visible = true;
-        skyDome.position.set(fp.x, 0, fp.z);
-        oceanMesh.position.set(fp.x, -0.56, fp.z);
-        grassUniforms.uFocusXZ.value.set(fp.x, fp.z);
-        grassUniforms.uHorizonRange.value.set(96, 238);
-        updateTexelSnappedSun(
-          fp.x - Math.sin(fp.yaw) * 18,
-          fp.z - Math.cos(fp.yaw) * 18,
-        );
-        reportFpCameraChange(fp.x, fp.z);
-
-        localAvatarRig.root.visible = !ogMode;
-        localAvatarRig.root.position.set(
-          sPose.x,
-          Math.min(seatWorldY, eyeWorldY - 1.24),
-          sPose.z,
-        );
-        localAvatarRig.applyPose({
-          dt,
-          t,
-          yaw: fp.yaw,
-          pitch: fp.pitch,
-          speed: 0,
-          anim: "sit",
-          jumpY: 0,
-          waveTimer,
-          isFirstPerson: true,
-        });
       } else {
-        fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
-        fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
+        introSweep.active = false;
+        introSweep.usingFpCam = false;
+        fpCamera.fov = getBaseFpFov();
+        fpCamera.near = 0.14;
+        fpCamera.far = 820;
+        fpCamera.updateProjectionMatrix();
 
-        const maxSpeed = sprint ? 9.6 : 5.8;
-        const fwdX = -Math.sin(fp.yaw);
-        const fwdZ = -Math.cos(fp.yaw);
-        const rightX = Math.cos(fp.yaw);
-        const rightZ = -Math.sin(fp.yaw);
-
-        let wishVx = 0;
-        let wishVz = 0;
-        const inMag = Math.hypot(inFwd, inRight);
-        if (inMag > 0.02) {
-          const scale = Math.min(1, inMag) / inMag;
-          const nf = inFwd * scale;
-          const nr = inRight * scale;
-          wishVx = (fwdX * nf + rightX * nr) * maxSpeed;
-          wishVz = (fwdZ * nf + rightZ * nr) * maxSpeed;
-        }
-
-        const velDamp = 1 - Math.exp(-dt * 14);
-        fp.vx += (wishVx - fp.vx) * velDamp;
-        fp.vz += (wishVz - fp.vz) * velDamp;
-
-        const prevX = fp.x;
-        const prevZ = fp.z;
-        const [rx, rz] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY);
+        const [rx, rz] = resolveWalkPosition(introSweep.walkX, introSweep.walkZ);
         fp.x = rx;
         fp.z = rz;
-
-        if (fp.jumpY > 0 || fp.jumpVy > 0) {
-          fp.jumpY += fp.jumpVy * dt;
-          fp.jumpVy -= 15.5 * dt;
-          if (fp.jumpY <= 0) {
-            fp.jumpY = 0;
-            fp.jumpVy = 0;
-          }
-        }
-
-        if (fp.settleT < 1) {
-          fp.settleT = Math.min(1, fp.settleT + dt * 3.4);
-        }
-        const settleEase = 1 - (1 - fp.settleT) ** 3;
-        const settleLift = (1 - settleEase) * 1.15;
-
-        const horizSpeed = Math.hypot(fp.x - prevX, fp.z - prevZ) / Math.max(0.001, dt);
-        fp.horizSpeed = horizSpeed;
-        fp.sprinting = sprint && horizSpeed > 6.4;
-
-        const bobBlend = prefersReducedMotion || fp.jumpY > 0.02 ? 0 : Math.min(1, horizSpeed / 4.8);
-        if (bobBlend > 0.02) {
-          fp.bobPhase += dt * (7.2 + horizSpeed * 0.52);
-        }
-        const bobY = Math.sin(fp.bobPhase * 2) * 0.036 * bobBlend;
-        const swayX = Math.cos(fp.bobPhase) * 0.016 * bobBlend;
-
-        const targetSurfaceY = getWalkSurfaceHeight(fp.x, fp.z, fp.feetY);
-        if (!Number.isFinite(fp.walkSurfaceY)) {
-          fp.walkSurfaceY = targetSurfaceY;
-        } else {
-          fp.walkSurfaceY += (targetSurfaceY - fp.walkSurfaceY) * (1 - Math.exp(-dt * 22));
-        }
-        const groundY = fp.walkSurfaceY;
-        fp.feetY = groundY + fp.jumpY;
-        fp.y = groundY + FP_EYE_HEIGHT + settleLift + fp.jumpY + bobY;
-        fpCamera.position.set(fp.x + rightX * swayX, fp.y, fp.z + rightZ * swayX);
-        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-        fpCamera.updateMatrixWorld();
-
-        sun.intensity = 2.25;
-        hemi.intensity = 1.12;
+        const gY = getIslandGroundHeight(rx, rz);
+        fp.feetY = gY;
+        fp.y = gY + FP_EYE_HEIGHT;
+        fp.yaw = fp.goalYaw = introSweep.walkYaw;
+        fp.pitch = fp.goalPitch = introSweep.walkPitch;
+        fp.vx = 0;
+        fp.vz = 0;
+        fp.jumpY = 0;
+        fp.jumpVy = 0;
+        fp.settleT = 1;
+        fp.active = true;
+        hasWalkedOnce = true;
+        dragMode = "walk";
+        localAvatarRig.setFirstPersonMode(true);
         skyDome.visible = true;
         skyDome.position.set(fp.x, 0, fp.z);
-        oceanMesh.position.set(fp.x, -0.56, fp.z);
-        grassUniforms.uFocusXZ.value.set(fp.x, fp.z);
-        grassUniforms.uHorizonRange.value.set(96, 238);
-        updateTexelSnappedSun(fp.x + fwdX * 18, fp.z + fwdZ * 18);
-        reportFpCameraChange(fp.x, fp.z);
+        fpCamera.position.set(fp.x, fp.y, fp.z);
+        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
+        fpCamera.updateMatrixWorld();
+        syncComposerCamera(fpCamera);
+        canvas.style.cursor = idleCursor();
+        callbacks.onDragModeChange?.("walk");
+        callbacks.onIntroComplete?.();
+      }
+    } else if (!fp.active) {
+      const lerpFactor = Math.min(1, dt * 8.5);
+      cam.tx += (cam.goalTx - cam.tx) * lerpFactor;
+      cam.ty += (cam.goalTy - cam.ty) * lerpFactor;
+      cam.tz += (cam.goalTz - cam.tz) * lerpFactor;
+      cam.zoom += (cam.goalZoom - cam.zoom) * lerpFactor;
+      cam.az += (cam.goalAz - cam.az) * lerpFactor;
+      cam.el += (cam.goalEl - cam.el) * lerpFactor;
+    }
 
-        const walkAnim =
-          fp.jumpY > 0.03
-            ? "jump"
-            : fp.sprinting
-              ? "run"
-              : horizSpeed > 0.35
-                ? "walk"
-                : waveTimer > 0
-                  ? "wave"
-                  : "idle";
+    const activeCam = fp.active || introSweep.usingFpCam ? fpCamera : camera;
+    const viewerPos =
+      fp.active || introSweep.usingFpCam
+        ? { x: fpCamera.position.x, y: fpCamera.position.y, z: fpCamera.position.z }
+        : null;
+    const focusX = fp.active || introSweep.usingFpCam ? fp.x : cam.tx;
+    const focusZ = fp.active || introSweep.usingFpCam ? fp.z : cam.tz;
 
-        localAvatarRig.root.visible = !ogMode;
-        localAvatarRig.root.position.set(fp.x, groundY + settleLift + fp.jumpY, fp.z);
-        if (localNameplate) localNameplate.visible = false;
-        localAvatarRig.applyPose({
+    if (!paused) {
+      if (isStreamingCreations && pendingCreationSpecs.size > 0) {
+        const focusBudgetStart = performance.now();
+        for (const [id, spec] of pendingCreationSpecs) {
+          const dx = spec.c.x - focusX;
+          const dz = spec.c.z - focusZ;
+          if (dx * dx + dz * dz <= 95 * 95) {
+            pendingCreationSpecs.delete(id);
+            instantiateCreationSpec(spec);
+            if (performance.now() - focusBudgetStart >= 4.0) break;
+          }
+        }
+      }
+
+      rebuildSceneListsIfNeeded();
+      const simCtx = {
+        vehicles: cachedVehicles,
+        buildings: cachedBuildings,
+        focusX,
+        focusZ,
+        frameTick,
+      };
+      for (let i = 0; i < cachedAllEntities.length; i++) {
+        cachedAllEntities[i].step(dt, t, cachedAllEntities, cachedPonds, cam.az, viewerPos, simCtx);
+      }
+
+      // Dedicated multi-vehicle & building physics collision pass (bounces, lane nudges, yield stops)
+      if (cachedVehicles.length > 0) {
+        stepWorldVehiclePhysicsPass(cachedVehicles, cachedBuildings, cachedPonds, {
           dt,
-          t,
-          yaw: fp.yaw,
-          pitch: fp.pitch,
-          speed: horizSpeed,
-          anim: walkAnim,
-          jumpY: fp.jumpY,
-          waveTimer,
-          isFirstPerson: true,
+          citySignPos: CITY_SIGN_POS,
+          clampPointToIslandFn: clampPointToIsland,
+          onVehicleClash: (msg) => callbacks.onInteractiveEvent?.(null, msg),
         });
       }
-    } else {
-      sun.intensity = 2.25;
-      hemi.intensity = 1.12;
-      let handledByFpSwoop = false;
-      let swoopHideHead = false;
-      if (introSweep.active) {
-        if (currentWorld || bootWaitElapsed > 0.45) {
-          introSweep.elapsed += dt;
-        } else {
-          bootWaitElapsed += dt;
+
+      for (let i = 0; i < cachedVillagers.length; i++) {
+        cachedVillagers[i].step(dt, t, cachedVillagerObstacles, cachedPonds, cam.az, {
+          focusX,
+          focusZ,
+          frameTick,
+        });
+      }
+      if (selectedVillagerId) {
+        const selAg = villagerAgents.get(selectedVillagerId);
+        if (selAg?.data?.smtAccount) {
+          smtHologram.update(dt, t, selAg, activeCam);
         }
-        const homeZ = getHomeZoom();
-        const overviewZoom = homeZ * 0.88;
-        cam.goalZoom = homeZ;
+      }
+    }
 
-        const panStart = introSweep.holdSec;
-        const orbitStart = panStart + introSweep.panDurSec;
-        const walkStart = orbitStart + introSweep.orbitDurSec;
+    if (fp.active && !paused) {
+      stepFirstPersonMovement(dt, t);
+      updateInteractionPrompts();
+    } else if (!fp.active && !introSweep.usingFpCam) {
+      const dist = 190;
+      const horiz = dist * Math.cos(cam.el);
+      const vert = dist * Math.sin(cam.el);
+      camera.position.set(
+        cam.tx + horiz * Math.sin(cam.az),
+        cam.ty + vert,
+        cam.tz + horiz * Math.cos(cam.az),
+      );
+      camera.lookAt(cam.tx, cam.ty, cam.tz);
+      camera.zoom = cam.zoom;
+      camera.updateProjectionMatrix();
+      skyDome.visible = false;
+      syncComposerCamera(camera);
+    }
 
-        if (introSweep.elapsed < panStart) {
-          // Stage 0: Hold close on the GeminIsland Contributions Sign
-          cam.tx = introSweep.fromTx;
-          cam.ty = introSweep.fromTy;
-          cam.tz = introSweep.fromTz;
-          cam.zoom = introSweep.fromZoom;
-          cam.az = introSweep.fromAz;
-          cam.el = introSweep.fromEl;
-        } else if (introSweep.elapsed < orbitStart) {
-          // Stage 1: Click "Pan" button & pan/zoom out from the Sign to the SimCity aerial overview
-          if (!introSweep.firedPan) {
-            introSweep.firedPan = true;
-            dragMode = "pan";
-            callbacks.onIntroDemoStep?.("pan");
-          }
-          const e = smootherstep01((introSweep.elapsed - panStart) / introSweep.panDurSec);
-          cam.tx = introSweep.fromTx + (HOME_TX - introSweep.fromTx) * e;
-          cam.ty = introSweep.fromTy + (0 - introSweep.fromTy) * e;
-          cam.tz = introSweep.fromTz + (HOME_TZ - introSweep.fromTz) * e;
-          cam.zoom = introSweep.fromZoom + (overviewZoom - introSweep.fromZoom) * e;
-          cam.az = introSweep.fromAz + (HOME_AZ - introSweep.fromAz) * e;
-          cam.el = introSweep.fromEl + (HOME_EL - introSweep.fromEl) * e;
-        } else if (introSweep.elapsed < walkStart) {
-          // Stage 2: Click "Orbit" button & sweep a full 360° around the town
-          if (!introSweep.firedOrbit) {
-            introSweep.firedOrbit = true;
-            dragMode = "orbit";
-            callbacks.onIntroDemoStep?.("orbit");
-          }
-          const e = smootherstep01((introSweep.elapsed - orbitStart) / introSweep.orbitDurSec);
-          cam.tx = HOME_TX;
-          cam.ty = 0;
-          cam.tz = HOME_TZ;
-          cam.zoom = overviewZoom;
-          cam.az = HOME_AZ + Math.PI * 2 * e;
-          cam.el = HOME_EL - Math.sin(e * Math.PI) * 0.08;
-        } else {
-          // Stage 3: Click "Walk" button & swoop seamlessly into 1st-person street mode
-          if (!introSweep.firedWalk) {
-            introSweep.firedWalk = true;
-            const [wx, wz] = resolveWalkPosition(introSweep.walkX, introSweep.walkZ);
-            introSweep.walkX = wx;
-            introSweep.walkZ = wz;
-            fp.x = wx;
-            fp.z = wz;
-            introSweep.walkYaw = Math.atan2(-(2.4 - wx), -(-18.5 - wz));
-            fp.yaw = fp.goalYaw = introSweep.walkYaw;
-            introSweep.walkPitch = 0.045;
-            introSweep.usingFpCam = true;
-            dragMode = "walk";
-            callbacks.onIntroDemoStep?.("walk");
-          }
-
-          const rawW = (introSweep.elapsed - walkStart) / introSweep.walkDurSec;
-          if (rawW < 1) {
-            handledByFpSwoop = true;
-            swoopHideHead = rawW > 0.78;
-            const e = smootherstep01(rawW);
-            const fov1 = getBaseFpFov();
-            const lookDist1 = 14.0;
-            const h0 = BASE_FRUSTUM / overviewZoom;
-            const tanHalf1 = Math.tan(THREE.MathUtils.degToRad(fov1 * 0.5));
-            const h1 = lookDist1 * tanHalf1;
-            // Start at 5600m quasi-orthographic distance (<1% foreshortening across the island)
-            // so switching from OrthographicCamera (end of Orbit) to PerspectiveCamera (start of Walk) has zero jump!
-            const tanHalf0 = h0 / 5600;
-            const curH = h0 * Math.pow(h1 / h0, e);
-            const curTanHalf = tanHalf0 + (tanHalf1 - tanHalf0) * Math.pow(e, 1.35);
-            const curFov = THREE.MathUtils.radToDeg(Math.atan(curTanHalf) * 2);
-            const curDist = curH / curTanHalf;
-
-            const wYaw = introSweep.walkYaw;
-            const wPitch = introSweep.walkPitch;
-            const fwd1X = -Math.sin(wYaw) * Math.cos(wPitch);
-            const fwd1Y = Math.sin(wPitch);
-            const fwd1Z = -Math.cos(wYaw) * Math.cos(wPitch);
-            const walkGroundY = getIslandGroundHeight(introSweep.walkX, introSweep.walkZ);
-            const t1X = introSweep.walkX + fwd1X * lookDist1;
-            const t1Y = walkGroundY + FP_EYE_HEIGHT + fwd1Y * lookDist1;
-            const t1Z = introSweep.walkZ + fwd1Z * lookDist1;
-
-            const orbitEndAz = HOME_AZ + Math.PI * 2;
-            const curTx = HOME_TX + (t1X - HOME_TX) * e;
-            const curTy = t1Y * e;
-            const curTz = HOME_TZ + (t1Z - HOME_TZ) * e;
-            const curAz = orbitEndAz + wrapPi(wYaw - orbitEndAz) * e;
-            const curEl = HOME_EL + (-wPitch - HOME_EL) * e;
-
-            const px = curTx + Math.sin(curAz) * Math.cos(curEl) * curDist;
-            const py = curTy + Math.sin(curEl) * curDist;
-            const pz = curTz + Math.cos(curAz) * Math.cos(curEl) * curDist;
-
-            skyDome.visible = true;
-            skyDome.position.set(px, py, pz);
-            fpCamera.fov = curFov;
-            fpCamera.near = Math.max(0.14, Math.min(120, curDist * 0.25));
-            fpCamera.far = Math.max(820, curDist + 950);
-            fpCamera.position.set(px, py, pz);
-            fpCamera.rotation.set(-curEl, curAz, 0);
-            fpCamera.updateProjectionMatrix();
-            fpCamera.updateMatrixWorld();
-            syncComposerCamera(fpCamera);
-
-            const groundFocusX = HOME_TX + (introSweep.walkX - HOME_TX) * e;
-            const groundFocusZ = HOME_TZ + (introSweep.walkZ - HOME_TZ) * e;
-
-            const azDeltaFromHome = wrapPi(curAz - HOME_AZ);
-            if (
-              callbacks.onCameraChange &&
-              (Number.isNaN(lastReportedAz) || Math.abs(curAz - lastReportedAz) > 0.004)
-            ) {
-              lastReportedAz = curAz;
-              lastReportedHome = false;
-              callbacks.onCameraChange({
-                az: curAz,
-                el: -curEl,
-                zoom: 1,
-                tx: groundFocusX,
-                tz: groundFocusZ,
-                azDeltaFromHome,
-                isHome: false,
-                fpActive: false,
-              });
-            }
-
-            oceanMesh.position.set(groundFocusX, -0.56, groundFocusZ);
-            grassUniforms.uFocusXZ.value.set(groundFocusX, groundFocusZ);
-            grassUniforms.uHorizonRange.value.set(
-              145 + (96 - 145) * e,
-              295 + (238 - 295) * e,
-            );
-            const sunGoalX = introSweep.walkX - Math.sin(wYaw) * 18;
-            const sunGoalZ = introSweep.walkZ - Math.cos(wYaw) * 18;
-            updateTexelSnappedSun(
-              HOME_TX + (sunGoalX - HOME_TX) * e,
-              HOME_TZ + (sunGoalZ - HOME_TZ) * e,
-            );
-          } else {
-            handledByFpSwoop = true;
-            introSweep.active = false;
-            introSweep.usingFpCam = false;
-            const [rx, rz] = resolveWalkPosition(introSweep.walkX, introSweep.walkZ);
-            fp.x = rx;
-            fp.z = rz;
-            const gY = getIslandGroundHeight(rx, rz);
-            fp.feetY = gY;
-            fp.y = gY + FP_EYE_HEIGHT;
-            fp.yaw = fp.goalYaw = introSweep.walkYaw;
-            fp.pitch = fp.goalPitch = introSweep.walkPitch;
-            fp.vx = 0;
-            fp.vz = 0;
-            fp.jumpY = 0;
-            fp.jumpVy = 0;
-            fp.horizSpeed = 0;
-            fp.sprinting = false;
-            fp.settleT = 1;
-            fp.active = true;
-            hasWalkedOnce = true;
-            dragMode = "walk";
-
-            cam.tx = cam.goalTx = HOME_TX;
-            cam.ty = cam.goalTy = 0;
-            cam.tz = cam.goalTz = HOME_TZ;
-            cam.zoom = cam.goalZoom = homeZ;
-            cam.az = cam.goalAz = HOME_AZ;
-            cam.el = cam.goalEl = HOME_EL;
-
-            skyDome.visible = true;
-            skyDome.position.set(fp.x, 0, fp.z);
-            fpCamera.fov = getBaseFpFov();
-            fpCamera.near = 0.14;
-            fpCamera.far = 820;
-            fpCamera.position.set(fp.x, fp.y, fp.z);
-            fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-            fpCamera.updateProjectionMatrix();
-            fpCamera.updateMatrixWorld();
-            syncComposerCamera(fpCamera);
-            canvas.style.cursor = idleCursor();
-            callbacks.onDragModeChange?.("walk");
-
-            oceanMesh.position.set(fp.x, -0.56, fp.z);
-            grassUniforms.uFocusXZ.value.set(fp.x, fp.z);
-            grassUniforms.uHorizonRange.value.set(96, 238);
-            updateTexelSnappedSun(
-              fp.x - Math.sin(fp.yaw) * 18,
-              fp.z - Math.cos(fp.yaw) * 18,
-            );
-
-            localAvatarRig.root.visible = !ogMode;
-            localAvatarRig.root.position.set(fp.x, gY, fp.z);
-            localAvatarRig.applyPose({
-              dt,
-              t,
-              yaw: fp.yaw,
-              pitch: fp.pitch,
-              speed: 0,
-              anim: waveTimer > 0 ? "wave" : "idle",
-              jumpY: 0,
-              waveTimer,
-              isFirstPerson: true,
-            });
-          }
+    // Throttled hover raycast (max once every ~75ms) to keep pointer move frames fast
+    if (pendingHover && !ogMode && (frameTick % 4 === 0 || !hoveredInteractiveEnt)) {
+      const { clientX, clientY } = pendingHover;
+      pendingHover = null;
+      const pickedAct = pickInteractiveAt(clientX, clientY);
+      if (pickedAct) {
+        if (hoveredInteractiveEnt && hoveredInteractiveEnt !== pickedAct.ent) {
+          hoveredInteractiveEnt.interactive?.setHovered?.(null);
         }
+        hoveredInteractiveEnt = pickedAct.ent;
+        pickedAct.ent.interactive?.setHovered?.(pickedAct.action);
+        canvas.style.cursor = "pointer";
       } else {
-        const damp = 1 - Math.exp(-dt * 11);
-        cam.tx += (cam.goalTx - cam.tx) * damp;
-        cam.ty += (cam.goalTy - cam.ty) * damp;
-        cam.tz += (cam.goalTz - cam.tz) * damp;
-        cam.zoom += (cam.goalZoom - cam.zoom) * damp;
-        cam.az += (cam.goalAz - cam.az) * damp;
-        cam.el += (cam.goalEl - cam.el) * damp;
-      }
-
-      if (!handledByFpSwoop) {
-        skyDome.visible = false;
-        const camDist = 240;
-        const horiz = Math.cos(cam.el) * camDist;
-        camera.position.set(
-          cam.tx + Math.sin(cam.az) * horiz,
-          cam.ty + Math.sin(cam.el) * camDist,
-          cam.tz + Math.cos(cam.az) * horiz,
-        );
-        camera.lookAt(cam.tx, cam.ty, cam.tz);
-        camera.zoom = cam.zoom;
-        camera.updateProjectionMatrix();
-
-        const azDeltaFromHome = wrapPi(cam.az - HOME_AZ);
-        const isHome =
-          !introSweep.active &&
-          Math.abs(azDeltaFromHome) < 0.03 &&
-          Math.abs(cam.el - HOME_EL) < 0.03 &&
-          Math.abs(cam.zoom - getHomeZoom()) < 0.04 &&
-          Math.hypot(cam.tx - HOME_TX, cam.tz - HOME_TZ) < 1.2;
-
-        if (
-          callbacks.onCameraChange &&
-          (Number.isNaN(lastReportedAz) ||
-            Math.abs(cam.az - lastReportedAz) > 0.004 ||
-            isHome !== lastReportedHome)
-        ) {
-          lastReportedAz = cam.az;
-          lastReportedHome = isHome;
-          callbacks.onCameraChange({
-            az: cam.az,
-            el: cam.el,
-            zoom: cam.zoom,
-            tx: cam.tx,
-            tz: cam.tz,
-            azDeltaFromHome,
-            isHome,
-            fpActive: false,
-          });
+        if (hoveredInteractiveEnt) {
+          hoveredInteractiveEnt.interactive?.setHovered?.(null);
+          hoveredInteractiveEnt = null;
         }
-
-        oceanMesh.position.set(cam.tx, -0.56, cam.tz);
-        grassUniforms.uFocusXZ.value.set(cam.tx, cam.tz);
-        const lowHorizonT = Math.max(0, Math.min(1, (cam.el - 0.14) / 0.24));
-        const lowHorizonSmooth = lowHorizonT * lowHorizonT * (3 - 2 * lowHorizonT);
-        grassUniforms.uHorizonRange.value.set(
-          72 + (145 - 72) * lowHorizonSmooth,
-          142 + (295 - 142) * lowHorizonSmooth,
-        );
-        updateTexelSnappedSun(cam.tx, cam.tz);
-      }
-
-      if (!fp.active) {
-        if (controlledAccount && !ogMode && !introSweep.active) {
-          let fwd3 = fpJoystick.fwd;
-          let right3 = fpJoystick.right;
-          if (isKeyDown("KeyW", "w", "ArrowUp", "arrowup")) fwd3 += 1;
-          if (isKeyDown("KeyS", "s", "ArrowDown", "arrowdown")) fwd3 -= 1;
-          if (isKeyDown("KeyD", "d", "ArrowRight", "arrowright")) right3 += 1;
-          if (isKeyDown("KeyA", "a", "ArrowLeft", "arrowleft")) right3 -= 1;
-          const sprint3 = isKeyDown("ShiftLeft", "ShiftRight", "shift");
-          const maxSpd3 = sprint3 ? 9.6 : 6.0;
-          const fwdX = -Math.sin(cam.az);
-          const fwdZ = -Math.cos(cam.az);
-          const rightX = Math.cos(cam.az);
-          const rightZ = -Math.sin(cam.az);
-          let wishVx = 0;
-          let wishVz = 0;
-          const mag3 = Math.hypot(fwd3, right3);
-          if (mag3 > 0.02) {
-            const scale3 = Math.min(1, mag3) / mag3;
-            const nf3 = fwd3 * scale3;
-            const nr3 = right3 * scale3;
-            wishVx = (fwdX * nf3 + rightX * nr3) * maxSpd3;
-            wishVz = (fwdZ * nf3 + rightZ * nr3) * maxSpd3;
-          }
-          const damp3 = 1 - Math.exp(-dt * 14);
-          fp.vx += (wishVx - fp.vx) * damp3;
-          fp.vz += (wishVz - fp.vz) * damp3;
-          const prevX3 = fp.x;
-          const prevZ3 = fp.z;
-          const [rx3, rz3] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY);
-          fp.x = rx3;
-          fp.z = rz3;
-          if (fp.jumpY > 0 || fp.jumpVy > 0) {
-            fp.jumpY += fp.jumpVy * dt;
-            fp.jumpVy -= 15.5 * dt;
-            if (fp.jumpY <= 0) {
-              fp.jumpY = 0;
-              fp.jumpVy = 0;
-            }
-          }
-          const speed3 = Math.hypot(fp.x - prevX3, fp.z - prevZ3) / Math.max(0.001, dt);
-          fp.horizSpeed = speed3;
-          fp.sprinting = sprint3 && speed3 > 6.4;
-          if (speed3 > 0.25) {
-            const targetYaw = Math.atan2(-(fp.x - prevX3), -(fp.z - prevZ3));
-            const deltaYaw = wrapPi(targetYaw - fp.yaw);
-            fp.yaw += deltaYaw * Math.min(1, dt * 12);
-            fp.goalYaw = fp.yaw;
-            if (!pointerGesture) {
-              const followA = 1 - Math.exp(-dt * 6.5);
-              cam.goalTx += (fp.x - cam.goalTx) * followA;
-              cam.goalTz += (fp.z - cam.goalTz) * followA;
-              clampTarget();
-            }
-          }
-          const avatarGroundY = getWalkSurfaceHeight(fp.x, fp.z, fp.feetY);
-          fp.walkSurfaceY = avatarGroundY;
-          fp.feetY = avatarGroundY + fp.jumpY;
-          fp.y = avatarGroundY + FP_EYE_HEIGHT + fp.jumpY;
-          const anim3p =
-            fp.jumpY > 0.03
-              ? "jump"
-              : fp.sprinting
-                ? "run"
-                : speed3 > 0.35
-                  ? "walk"
-                  : waveTimer > 0
-                    ? "wave"
-                    : "idle";
-          localAvatarRig.root.visible = !ogMode;
-          localAvatarRig.root.position.set(fp.x, avatarGroundY + fp.jumpY, fp.z);
-          if (localNameplate) localNameplate.visible = !ogMode;
-          localAvatarRig.applyPose({
-            dt,
-            t,
-            yaw: fp.yaw,
-            pitch: 0,
-            speed: speed3,
-            anim: anim3p,
-            jumpY: fp.jumpY,
-            waveTimer,
-            isFirstPerson: swoopHideHead,
-          });
-        } else {
-          const avatarGroundY = getIslandGroundHeight(fp.x, fp.z);
-          fp.feetY = avatarGroundY;
-          fp.horizSpeed = 0;
-          fp.sprinting = false;
-          localAvatarRig.root.visible = !ogMode;
-          localAvatarRig.root.position.set(fp.x, avatarGroundY, fp.z);
-          if (localNameplate) localNameplate.visible = false;
-          localAvatarRig.applyPose({
-            dt,
-            t,
-            yaw: fp.yaw,
-            pitch: 0,
-            speed: 0,
-            anim: waveTimer > 0 ? "wave" : "idle",
-            jumpY: 0,
-            waveTimer,
-            isFirstPerson: swoopHideHead,
-          });
-        }
+        canvas.style.cursor = idleCursor();
       }
     }
 
-    // 4. Step remote multiplayer peers & contextual [E] interaction scanner
-    remotePlayers.group.visible = !ogMode;
-    if (!ogMode) {
-      remotePlayers.step(dt, t, {
-        localRoomId: interiorSystem.getCurrentRoomId(),
-        interiorOrigin: INTERIOR_ORIGIN,
-        resolveRidePose: (rideId, seat) => interiorSystem.computePassengerPose(rideId, seat),
-        getGroundHeight: getIslandGroundHeight,
-      });
+    // Keep sunlight & shadow frustum centered around active focus on a texel-snapped grid
+    const shadowWorldSpan = SHADOW_HALF * 2;
+    const shadowTexelSize = shadowWorldSpan / SHADOW_RES;
+    const snapX = Math.round(focusX / shadowTexelSize) * shadowTexelSize;
+    const snapZ = Math.round(focusZ / shadowTexelSize) * shadowTexelSize;
+    if (Math.abs(snapX - lastShadowSnapX) >= shadowTexelSize * 0.5 || Math.abs(snapZ - lastShadowSnapZ) >= shadowTexelSize * 0.5) {
+      lastShadowSnapX = snapX;
+      lastShadowSnapZ = snapZ;
+      sun.target.position.set(snapX, 0, snapZ);
+      sun.position.set(snapX + SUN_OFFSET.x, SUN_OFFSET.y, snapZ + SUN_OFFSET.z);
+      sun.target.updateMatrixWorld();
+      sun.position.updateMatrixWorld();
     }
+    grassUniforms.uFocusXZ.value.set(focusX, focusZ);
 
-    refreshInteractionTarget();
-
-    processPendingHover();
-
-    const activeHologramTarget =
-      !ogMode && !interiorSystem.isInside() && selectedVillagerId
-        ? villagerAgents.get(selectedVillagerId) || null
-        : null;
-    smtHologram.step(
-      dt,
-      t,
-      fp.active || introSweep.usingFpCam ? fpCamera : camera,
-      activeHologramTarget,
-    );
-
-    if (!ogMode && !interiorSystem.isInside() && currentWorld?.announcement?.gatherRequired) {
-      plazaGatherHalo.visible = true;
-      const pulse = 1 + Math.sin(t * 2.8) * 0.045;
+    const hasGather = Boolean(currentWorld?.announcement?.gatherRequired);
+    plazaGatherHalo.visible = hasGather && !fp.active;
+    if (plazaGatherHalo.visible) {
+      const pulse = 1 + Math.sin(t * 3.2) * 0.04;
       plazaGatherHalo.scale.setScalar(pulse);
-      gatherMat.opacity = 0.54 + Math.sin(t * 3.4) * 0.16;
-    } else {
-      plazaGatherHalo.visible = false;
+      gatherMat.opacity = 0.56 + Math.sin(t * 3.2) * 0.14;
     }
 
-    if (!ogMode && !interiorSystem.isInside() && highlightedId && creationEntities.has(highlightedId)) {
-      const myEnt = creationEntities.get(highlightedId);
-      if (myEnt.y <= 2.5) {
-        selectionHalo.visible = true;
-        selectionHalo.position.set(myEnt.x, 0.122, myEnt.z);
-        const haloBase = Math.max(1.8, (myEnt.footprintRadius || 2.8) + 0.6);
-        selectionHalo.scale.setScalar(haloBase * (1 + Math.sin(t * 2.5) * 0.035));
-      } else {
-        selectionHalo.visible = false;
-      }
-    } else {
-      selectionHalo.visible = false;
+    const hlEnt = highlightedId ? creationEntities.get(highlightedId) : null;
+    selectionHalo.visible = Boolean(hlEnt) && !fp.active && spotState.mode === "hidden";
+    if (selectionHalo.visible && hlEnt) {
+      const hlRadius = Math.max(1.6, (hlEnt.footprintRadius || 3.3) * 0.92);
+      selectionHalo.position.set(hlEnt.x, 0.122, hlEnt.z);
+      selectionHalo.scale.setScalar(hlRadius * (1 + Math.sin(t * 4) * 0.03));
+      haloMat.opacity = 0.55 + Math.sin(t * 4) * 0.16;
     }
 
     if (plotMarker.group.visible) {
-      const baseR = plotMarker.getPlotRadius();
-      plotMarker.ring.scale.setScalar(baseR * (1 + Math.sin(t * 3.2) * 0.035));
+      const activePlotR = plotMarker.getPlotRadius();
+      if (spotState.mode === "picking") {
+        plotMarker.ring.scale.setScalar(activePlotR * (1 + Math.sin(t * 5) * 0.04));
+        plotMarker.ringMat.opacity = 0.72 + Math.sin(t * 5) * 0.2;
+      } else {
+        plotMarker.ring.scale.setScalar(activePlotR);
+        plotMarker.ringMat.opacity = 0.92;
+      }
       if (plotMarker.scaffoldGroup.visible) {
-        const orbitR = Math.max(0.75, Math.min(3.4, baseR * 0.36));
-        const orbitY = Math.max(1.0, Math.min(3.6, 0.9 + baseR * 0.22));
+        const scafOsc = Math.max(0.55, Math.min(2.85, activePlotR / 2.75)) * (1 + Math.sin(t * 3.5) * 0.02);
+        plotMarker.scaffoldGroup.scale.setScalar(scafOsc);
         plotMarker.floatingCubes.forEach((cube, idx) => {
-          const ang = t * 2.2 + (idx * Math.PI * 2) / 3;
+          const ang = t * 1.9 + idx * ((Math.PI * 2) / 3);
+          const orbitR = activePlotR * 0.72;
           cube.position.set(
             Math.cos(ang) * orbitR,
-            orbitY + Math.sin(t * 3.8 + idx * 1.4) * 0.38,
+            1.6 + Math.sin(t * 2.8 + idx * 1.4) * 0.45,
             Math.sin(ang) * orbitR,
           );
-          cube.rotation.y = t * 1.8 + idx;
-          cube.rotation.x = Math.sin(t * 2.1 + idx) * 0.35;
+          cube.rotation.y = t * 2.2 + idx;
+          cube.rotation.x = t * 1.4;
         });
       }
     }
 
-    if (usePostProcessing && composer) composer.render();
-    else renderer.render(scene, fp.active || introSweep.usingFpCam ? fpCamera : camera);
-
-    if (ogMode && currentWorld) {
-      ogSettledFrames++;
-      if (ogSettledFrames >= 6 && !window.__geminIslandOgReady) {
-        window.__geminIslandOgReady = true;
+    if (ogMode) {
+      if (ogSettledFrames < 4) {
+        frameActiveWorldForOg();
+        ogSettledFrames++;
       }
+      if (usePostProcessing && composer) {
+        syncComposerCamera(camera);
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+      return;
+    }
+
+    if (usePostProcessing && composer) {
+      syncComposerCamera(activeCam);
+      composer.render();
+    } else {
+      renderer.render(scene, activeCam);
+    }
+
+    if (now - lastHudPush > 110) {
+      lastHudPush = now;
+      callbacks.onCameraMove?.({
+        tx: cam.tx,
+        tz: cam.tz,
+        zoom: cam.zoom,
+        az: cam.az,
+        el: cam.el,
+        walkMode: fp.active,
+        walkX: fp.x,
+        walkZ: fp.z,
+        walkYaw: fp.yaw,
+        walkPitch: fp.pitch,
+        walkSpeed: fp.horizSpeed,
+        sprinting: fp.sprinting,
+        insideBuilding: Boolean(interiorSystem?.isInside?.()),
+        buildingName: interiorSystem?.getCurrentRoomName?.() || "",
+        ridingVehicle: Boolean(interiorSystem?.isRiding?.()),
+        ridingVehicleName: interiorSystem?.getRidingState?.()?.vehicleName || "",
+      });
     }
   }
 
-  // Pre-warm WebGL shaders for both perspective (walk/swoop) and orthographic cameras + GTAO variants once scene is populated
-  try {
-    const prevSkyVis = skyDome.visible;
-    skyDome.visible = true;
-    renderer.compile(scene, fpCamera);
-    skyDome.visible = prevSkyVis;
-    renderer.compile(scene, camera);
-    if (gtaoPass && gtaoPass._fsQuad?._mesh) {
-      const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-      gtaoPass._fsQuad.material = gtaoPass.gtaoMaterial;
-      syncComposerCamera(fpCamera);
-      renderer.compile(gtaoPass._fsQuad._mesh, quadCam);
-      syncComposerCamera(camera);
-      renderer.compile(gtaoPass._fsQuad._mesh, quadCam);
-    }
-  } catch {
-    // ignore shader pre-warm warnings on software WebGL contexts
-  }
+  rafId = requestAnimationFrame(stepFrame);
 
-  requestAnimationFrame(animate);
+  function dispose() {
+    cancelAnimationFrame(rafId);
+    worldSnapshotGen++;
+    pendingCreationSpecs.clear();
+    isStreamingCreations = false;
+    releaseWalkPointerLock();
+    canvas.removeEventListener("pointerdown", onPointerDown);
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerCancel);
+    canvas.removeEventListener("contextmenu", onContextMenu);
+    canvas.removeEventListener("wheel", onWheel);
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
+    document.removeEventListener("pointerlockchange", onPointerLockChange);
+    document.removeEventListener("pointerlockerror", onPointerLockError);
+    window.removeEventListener("blur", onWindowBlur);
+    window.removeEventListener("resize", onResize);
+    clearInteractiveHover();
+    interiorSystem?.dispose?.();
+    for (const ent of creationEntities.values()) {
+      ent.dispose(creationsGroup);
+    }
+    creationEntities.clear();
+    for (const ag of villagerAgents.values()) {
+      ag.dispose();
+    }
+    villagerAgents.clear();
+    disposeStaticBatchGroup(pathsGroup);
+    disposeStaticBatchGroup(propsGroup);
+    disposeStaticBatchGroup(perimeterTreesGroup);
+    sharedDashGeo.dispose();
+    sharedDashMat.dispose();
+    for (const mat of sharedRibbonMatCache.values()) {
+      mat.dispose();
+    }
+    sharedRibbonMatCache.clear();
+    smtHologram.dispose();
+    localAvatarRig.dispose();
+    if (localNameplate) {
+      localNameplate.material.map?.dispose();
+      localNameplate.material.dispose();
+    }
+    remotePlayers.dispose();
+    groundGeo.dispose();
+    oceanGeo.dispose();
+    skyDome.geometry.dispose();
+    skyDome.material.dispose();
+    composer?.dispose();
+    renderer.dispose();
+  }
 
   return {
     applyWorldSnapshot,
     applyLiveFeeds,
     setSpotPickerState,
     setPreviewPrompt,
-    focusCreationById,
-    selectCharacterById,
-    clearCharacterSelection,
-    getSelectedCharacterId: () => selectedVillagerId,
-    setVillagerAppearance: (id, avatar) => {
-      const ag = id ? villagerAgents.get(id) : null;
-      if (!ag) return false;
-      ag.setAppearance(avatar);
-      return true;
-    },
-    focusOn,
-    setCameraPose,
-    recenterCamera,
-    setDragMode,
-    getDragMode,
-    setJoystickInput,
-    enterFirstPerson: () => setDragMode("walk"),
-    exitFirstPerson: () => setDragMode("pan"),
-    isFirstPerson: () => fp.active,
-    releaseWalkPointerLock,
-    setLocalAppearance,
-    getLocalAppearance,
+    focusOnCreation,
     setControlledAccount,
-    getControlledAccount: () => controlledAccount,
-    focusPlazaAndInfoCenter,
-    triggerLocalWave,
-    getLocalMultiplayerPose,
-    syncMultiplayerWelcome,
-    upsertRemotePlayer,
-    updateRemotePlayerPose,
-    updateRemotePlayerProfile,
-    triggerRemotePlayerEmote,
-    removeRemotePlayer,
-    getRemotePlayerCount,
-    triggerActiveInteraction,
-    getActiveInteractionPrompt,
-    enterBuildingById,
+    updateLocalAppearance,
+    triggerWaveEmote,
+    syncRemotePlayers,
+    resetCamera,
+    enterFirstPersonAt,
+    exitFirstPersonToOverview,
+    enterBuildingInterior,
     exitCurrentBuilding,
-    isInsideBuilding: () => interiorSystem.isInside(),
-    getCurrentRoomId: () => interiorSystem.getCurrentRoomId(),
-    boardVehicleById,
+    boardVehicleEntity,
     hopOffCurrentVehicle,
-    getRidingState: () => interiorSystem.getRidingState(),
-    getCameraTarget: () =>
-      fp.active ? { x: fp.x, z: fp.z, zoom: 1 } : { x: cam.tx, z: cam.tz, zoom: cam.zoom },
-    getCameraState: () => ({
-      tx: cam.tx,
-      ty: cam.ty,
-      tz: cam.tz,
-      zoom: cam.zoom,
-      az: cam.az,
-      el: cam.el,
-      dragMode,
-      introActive: introSweep.active,
-      fpActive: fp.active,
-      fpX: fp.x,
-      fpY: fp.y,
-      fpZ: fp.z,
-      fpYaw: fp.yaw,
-      fpPitch: fp.pitch,
-      joyRight: fpJoystick.right,
-      joyFwd: fpJoystick.fwd,
-      insideRoom: interiorSystem.getCurrentRoomId(),
-      riding: interiorSystem.getRidingState(),
-    }),
-    getPlotRadius: () => plotMarker.getPlotRadius(),
-    isPointerActive: () =>
-      Boolean(pointerGesture) ||
-      Boolean(fpTouchLook) ||
-      Math.hypot(fpJoystick.right, fpJoystick.fwd) > 0.01 ||
-      activePointers.size > 0,
-    getCreationEntity: (id) => ensureCreationBuilt(id),
-    getPerfStats: () => {
-      const summarize = (root) => {
-        let meshes = 0;
-        let shadowCasters = 0;
-        let triangles = 0;
-        let frozenMeshes = 0;
-        root.traverse((o) => {
-          if (!o.isMesh) return;
-          meshes++;
-          if (o.castShadow) shadowCasters++;
-          if (o.matrixAutoUpdate === false) frozenMeshes++;
-          const g = o.geometry;
-          if (g) {
-            const tri = g.index
-              ? g.index.count / 3
-              : (g.attributes.position?.count || 0) / 3;
-            triangles += o.isInstancedMesh ? tri * (o.count || 1) : tri;
-          }
-        });
-        return { meshes, shadowCasters, triangles: Math.round(triangles), frozenMeshes };
-      };
-      return {
-        entityCount: creationEntities.size,
-        pendingCreations: pendingCreationSpecs.size,
-        isStreamingCreations,
-        usePostProcessing,
-        isLowTierGpu,
-        isTouchDevice,
-        activeMaxDpr,
-        pixelRatio: renderer.getPixelRatio(),
-        shadowRes: SHADOW_RES,
-        render: { ...renderer.info.render },
-        memory: { ...renderer.info.memory },
-        sceneTotal: summarize(scene),
-        ground: summarize(groundMesh),
-        perimeterTrees: summarize(perimeterTreesGroup),
-        paths: summarize(pathsGroup),
-        props: summarize(propsGroup),
-        creations: summarize(creationsGroup),
-        villagers: summarize(villagersGroup),
-        remotePlayers: summarize(remotePlayers.group),
-      };
-    },
+    triggerPrimaryInteraction,
+    setJoystickInput,
+    dispose,
   };
 }
