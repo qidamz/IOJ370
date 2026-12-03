@@ -1529,135 +1529,6 @@ infoCenterDialog?.addEventListener("keyup", (e) => {
   if (e.key !== "Escape") e.stopPropagation();
 });
 
-function getAppsScriptConfigUrl() {
-  const raw = window.__ISLAND_J370_CONFIG__?.APPS_SCRIPT_URL;
-  return typeof raw === "string" && /^https:\/\/script\.google\.com\//i.test(raw.trim())
-    ? raw.trim()
-    : "";
-}
-
-async function readJsonResponseSafe(res) {
-  try {
-    const text = await res.text();
-    if (!text) return null;
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-async function callAppsScriptPost(payload) {
-  const gasUrl = getAppsScriptConfigUrl();
-  if (!gasUrl) return null;
-  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = ac ? setTimeout(() => ac.abort(), 10000) : null;
-  try {
-    const res = await fetch(gasUrl, {
-      method: "POST",
-      headers: { "content-type": "text/plain;charset=utf-8" },
-      redirect: "follow",
-      body: JSON.stringify(payload),
-      ...(ac ? { signal: ac.signal } : {}),
-    });
-    if (!res.ok) return null;
-    return await readJsonResponseSafe(res);
-  } catch {
-    return null;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-function findVillagerIdForSmt(nik, name) {
-  const cleanNik = String(nik || "").replace(/[^0-9]/g, "").trim();
-  const cleanName = String(name || "").trim().toUpperCase();
-  const villagers = worldData?.villagers || [];
-  const byNik = villagers.find((v) => String(v.smtAccount?.nik || "").trim() === cleanNik);
-  if (byNik) return byNik.id;
-  if (cleanName) {
-    const byName = villagers.find(
-      (v) => String(v.smtAccount?.name || v.name || "").trim().toUpperCase() === cleanName,
-    );
-    if (byName) return byName.id;
-  }
-  return cleanNik ? `smt-char-${cleanNik}` : null;
-}
-
-async function authenticateSmtWithFallback(username, password) {
-  let res = null;
-  let data = null;
-  let networkFailed = false;
-  try {
-    res = await fetch("/api/smt/login", {
-      method: "POST",
-      headers: buildVisitorHeaders({
-        "content-type": "application/json",
-        "x-meadow-client": "1",
-      }),
-      body: JSON.stringify({ username, password }),
-    });
-    data = await readJsonResponseSafe(res);
-  } catch {
-    networkFailed = true;
-  }
-
-  if (res && res.ok && data?.ok && data?.token) {
-    return {
-      ok: true,
-      token: data.token,
-      nik: data.nik,
-      name: data.name,
-      villagerId: data.villagerId || findVillagerIdForSmt(data.nik, data.name),
-      avatar: data.avatar,
-      viaGas: false,
-    };
-  }
-
-  const serverDown =
-    networkFailed ||
-    !res ||
-    res.status >= 500 ||
-    res.status === 404 ||
-    !data;
-
-  if (!serverDown && data?.error) {
-    return { ok: false, error: data.error };
-  }
-
-  if (serverDown) {
-    const gasRes = await callAppsScriptPost({
-      action: "login",
-      username,
-      password,
-    });
-    if (gasRes?.ok && gasRes.nik && gasRes.name) {
-      const villagerId = findVillagerIdForSmt(gasRes.nik, gasRes.name);
-      const localV = (worldData?.villagers || []).find((v) => v.id === villagerId);
-      return {
-        ok: true,
-        token: "gas-fallback",
-        nik: String(gasRes.nik),
-        name: String(gasRes.name),
-        villagerId,
-        avatar: gasRes.avatar || localV?.avatar || engine?.getLocalAppearance?.(),
-        viaGas: true,
-      };
-    }
-    if (gasRes && gasRes.ok === false && gasRes.error) {
-      return { ok: false, error: gasRes.error };
-    }
-    return {
-      ok: false,
-      error: res
-        ? `Server API bermasalah (HTTP ${res.status}). Coba lagi beberapa saat.`
-        : "Gagal terhubung ke server & Apps Script. Periksa koneksi Anda.",
-    };
-  }
-
-  return { ok: false, error: data?.error || "Username NAMA SMT atau NIK tidak sesuai." };
-}
-
 gateSmtForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const username = gateSmtUsername?.value?.trim() || "";
@@ -1672,19 +1543,26 @@ gateSmtForm?.addEventListener("submit", async (e) => {
     gateSmtSubmitBtn.textContent = "Memeriksa Akun SMT...";
   }
   try {
-    const authRes = await authenticateSmtWithFallback(username, password);
-    if (!authRes.ok) {
-      showGateSmtError(authRes.error || "Username NAMA SMT atau NIK tidak sesuai.");
+    const res = await fetch("/api/smt/login", {
+      method: "POST",
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+      }),
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.token) {
+      showGateSmtError(data?.error || "Username NAMA SMT atau NIK tidak sesuai.");
       return;
     }
     smtAuthSession = {
       role: "smt",
-      token: authRes.token,
-      nik: authRes.nik,
-      name: authRes.name,
-      villagerId: authRes.villagerId || null,
-      avatar: authRes.avatar,
-      viaGas: Boolean(authRes.viaGas),
+      token: data.token,
+      nik: data.nik,
+      name: data.name,
+      villagerId: data.villagerId || null,
+      avatar: data.avatar,
     };
     if (gateSmtPassword) gateSmtPassword.value = "";
     syncAuthButtonUI();
@@ -1715,84 +1593,33 @@ gateManagerForm?.addEventListener("submit", async (e) => {
     gateManagerSubmitBtn.textContent = setupNeeded ? "Menyimpan Passcode..." : "Memeriksa...";
   }
   try {
-    let res = null;
-    let data = null;
-    let networkFailed = false;
-    try {
-      res = await fetch(endpoint, {
-        method: "POST",
-        headers: buildVisitorHeaders({
-          "content-type": "application/json",
-          "x-meadow-client": "1",
-        }),
-        body: JSON.stringify({ username, passcode }),
-      });
-      data = await readJsonResponseSafe(res);
-    } catch {
-      networkFailed = true;
-    }
-
-    if (res && res.ok && data?.ok && data?.token) {
-      if (worldData) worldData.managerSetupRequired = false;
-      smtAuthSession = {
-        role: "manager",
-        token: data.token,
-        nik: "MANAGER",
-        name: data.name || username,
-        villagerId: null,
-        avatar: data.avatar || engine?.getLocalAppearance?.(),
-        viaGas: false,
-        _mgrPass: passcode,
-      };
-      if (gateManagerPassword) gateManagerPassword.value = "";
-      syncAuthButtonUI();
-      openAuthGate({ showCharStep: true });
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+      }),
+      body: JSON.stringify({ username, passcode }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.token) {
+      showGateManagerError(data?.error || "Username atau Passcode Manager tidak sesuai.");
       return;
     }
-
-    const serverDown =
-      networkFailed ||
-      !res ||
-      res.status >= 500 ||
-      res.status === 404 ||
-      !data;
-
-    if (serverDown) {
-      const gasRes = await callAppsScriptPost({
-        action: setupNeeded ? "manager_setup" : "verify_manager",
-        username,
-        passcode,
-      });
-      if (gasRes?.ok) {
-        if (worldData) worldData.managerSetupRequired = false;
-        smtAuthSession = {
-          role: "manager",
-          token: "gas-fallback",
-          nik: "MANAGER",
-          name: gasRes.name || username,
-          villagerId: null,
-          avatar: engine?.getLocalAppearance?.(),
-          viaGas: true,
-          _mgrPass: passcode,
-        };
-        if (gateManagerPassword) gateManagerPassword.value = "";
-        syncAuthButtonUI();
-        openAuthGate({ showCharStep: true });
-        return;
-      }
-      if (gasRes && gasRes.ok === false && gasRes.error) {
-        showGateManagerError(gasRes.error);
-        return;
-      }
-      showGateManagerError(
-        res
-          ? `Server API bermasalah (HTTP ${res.status}). Coba lagi beberapa saat.`
-          : "Gagal terhubung ke server. Coba lagi.",
-      );
-      return;
+    if (worldData) {
+      worldData.managerSetupRequired = false;
     }
-
-    showGateManagerError(data?.error || "Username atau Passcode Manager tidak sesuai.");
+    smtAuthSession = {
+      role: "manager",
+      token: data.token,
+      nik: "MANAGER",
+      name: data.name || username,
+      villagerId: null,
+      avatar: data.avatar || engine?.getLocalAppearance?.(),
+    };
+    if (gateManagerPassword) gateManagerPassword.value = "";
+    syncAuthButtonUI();
+    openAuthGate({ showCharStep: true });
   } catch {
     showGateManagerError("Gagal terhubung ke server. Coba lagi.");
   } finally {
@@ -1969,26 +1796,33 @@ smtLoginForm?.addEventListener("submit", async (e) => {
     smtLoginSubmitBtn.textContent = "Memeriksa...";
   }
   try {
-    const authRes = await authenticateSmtWithFallback(username, password);
-    if (!authRes.ok) {
-      showLoginError(authRes.error || "Username NAMA SMT atau NIK tidak sesuai.");
+    const res = await fetch("/api/smt/login", {
+      method: "POST",
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+      }),
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.token) {
+      showLoginError(data?.error || "Username NAMA SMT atau NIK tidak sesuai.");
       return;
     }
     smtAuthSession = {
       role: "smt",
-      token: authRes.token,
-      nik: authRes.nik,
-      name: authRes.name,
-      villagerId: authRes.villagerId,
-      avatar: authRes.avatar,
-      viaGas: Boolean(authRes.viaGas),
+      token: data.token,
+      nik: data.nik,
+      name: data.name,
+      villagerId: data.villagerId,
+      avatar: data.avatar,
     };
     enteredWorld = true;
     if (authGateOverlay) authGateOverlay.hidden = true;
     syncAuthButtonUI();
     applyAuthSessionToEngine();
     closeSmtLoginDialog();
-    showToast(`Berhasil masuk sebagai ${authRes.name}`);
+    showToast(`Berhasil masuk sebagai ${data.name}`);
     openSessionCharacterBuilder({ gateModeEntry: false });
   } catch {
     showLoginError("Gagal terhubung ke server. Coba lagi.");
@@ -2031,81 +1865,37 @@ characterBuilder = createCharacterBuilderController({
     }
 
     try {
-      let savedData = null;
-      if (!smtAuthSession.viaGas) {
-        const res = await fetch("/api/smt/avatar", {
-          method: "POST",
-          headers: buildVisitorHeaders({
-            "content-type": "application/json",
-            "x-meadow-client": "1",
-            authorization: `Bearer ${smtAuthSession.token}`,
-          }),
-          body: JSON.stringify({ avatar: app }),
-        }).catch(() => null);
-        const data = res ? await readJsonResponseSafe(res) : null;
-        if (res && res.ok && data?.ok) {
-          savedData = data;
-        } else if (res && res.status === 401) {
-          // On stateless serverless without CREATOR_HMAC_SECRET, fallback to GAS save_avatar before expiring session
-          const gasSave = await callAppsScriptPost({
-            action: "save_avatar",
-            username: smtAuthSession.name,
-            nik: smtAuthSession.nik,
-            password: smtAuthSession.nik,
-            avatar: app,
-          });
-          if (gasSave?.ok) {
-            savedData = { ok: true, avatar: gasSave.avatar || app };
-          } else {
-            smtAuthSession = null;
-            syncAuthButtonUI();
-            showToast(data?.error || "Sesi berakhir, silakan masuk kembali.");
-            openAuthGate({ showCharStep: false });
-            return false;
-          }
-        } else if (!res || res.status >= 500 || res.status === 404 || !data) {
-          const gasSave = await callAppsScriptPost({
-            action: "save_avatar",
-            username: smtAuthSession.name,
-            nik: smtAuthSession.nik,
-            password: smtAuthSession.nik,
-            avatar: app,
-          });
-          if (gasSave?.ok) {
-            savedData = { ok: true, avatar: gasSave.avatar || app };
-          } else {
-            showToast(data?.error || "Gagal menyimpan karakter ke server.");
-            return false;
-          }
-        } else {
-          showToast(data?.error || "Gagal menyimpan karakter.");
-          return false;
-        }
-      } else {
-        const gasSave = await callAppsScriptPost({
-          action: "save_avatar",
-          username: smtAuthSession.name,
-          nik: smtAuthSession.nik,
-          password: smtAuthSession.nik,
-          avatar: app,
-        });
-        if (!gasSave?.ok) {
-          showToast(gasSave?.error || "Gagal menyimpan karakter ke Apps Script.");
-          return false;
-        }
-        savedData = { ok: true, avatar: gasSave.avatar || app };
+      const res = await fetch("/api/smt/avatar", {
+        method: "POST",
+        headers: buildVisitorHeaders({
+          "content-type": "application/json",
+          "x-meadow-client": "1",
+          authorization: `Bearer ${smtAuthSession.token}`,
+        }),
+        body: JSON.stringify({ avatar: app }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        smtAuthSession = null;
+        syncAuthButtonUI();
+        showToast(data?.error || "Sesi berakhir, silakan masuk kembali.");
+        openAuthGate({ showCharStep: false });
+        return false;
       }
-
+      if (!res.ok || !data?.ok) {
+        showToast(data?.error || "Gagal menyimpan karakter.");
+        return false;
+      }
       lastAvatarSavedFlag = true;
-      smtAuthSession.avatar = savedData.avatar;
-      if (savedData.world) {
-        worldData = savedData.world;
+      smtAuthSession.avatar = data.avatar;
+      if (data.world) {
+        worldData = data.world;
         engine?.applyWorldSnapshot?.(worldData);
         renderSmtDirectoryList(smtSearchInput?.value || "");
       } else if (smtAuthSession.villagerId) {
-        engine?.setVillagerAppearance?.(smtAuthSession.villagerId, savedData.avatar);
+        engine?.setVillagerAppearance?.(smtAuthSession.villagerId, data.avatar);
       }
-      syncAvatarSwatchDot(savedData.avatar);
+      syncAvatarSwatchDot(data.avatar);
       syncAuthButtonUI();
       if (pendingGateBuilderEntry) {
         completeGateEntry();
@@ -2178,6 +1968,14 @@ infoDownloadBtn?.addEventListener("click", () => {
   infoDownloadBtn.blur();
 });
 
+document.getElementById("info-download-bundle-btn")?.addEventListener("click", () => {
+  showToast("Mengunduh paket script GAS + GitHub + Vercel (.zip)...");
+});
+
+document.getElementById("gate-download-bundle-btn")?.addEventListener("click", () => {
+  showToast("Mengunduh paket script GAS + GitHub + Vercel (.zip)...");
+});
+
 gatherAlertBtn?.addEventListener("click", () => {
   gatherAlertBtn.blur();
   engine?.focusPlazaAndInfoCenter?.();
@@ -2220,61 +2018,26 @@ infoManagerForm?.addEventListener("submit", async (e) => {
     mgrAnnSaveBtn.textContent = "Menyimpan...";
   }
   try {
-    let annResData = null;
-    if (!smtAuthSession.viaGas) {
-      const res = await fetch("/api/announcement", {
-        method: "POST",
-        headers: buildVisitorHeaders({
-          "content-type": "application/json",
-          "x-meadow-client": "1",
-          authorization: `Bearer ${smtAuthSession.token}`,
-        }),
-        body: JSON.stringify({ title, message, gatherRequired }),
-      }).catch(() => null);
-      const data = res ? await readJsonResponseSafe(res) : null;
-      if (res && res.ok && data?.ok) {
-        annResData = data;
-      } else if (!res || res.status >= 500 || res.status === 404 || res.status === 401 || !data) {
-        const gasRes = await callAppsScriptPost({
-          action: "save_announcement",
-          title,
-          message,
-          gatherRequired,
-          updatedBy: smtAuthSession.name,
-          passcode: smtAuthSession._mgrPass || "",
-        });
-        if (gasRes?.ok) {
-          annResData = { ok: true, announcement: gasRes.announcement };
-        } else {
-          showMgrAnnError(gasRes?.error || data?.error || "Gagal menyimpan pengumuman.");
-          return;
-        }
-      } else {
-        showMgrAnnError(data?.error || "Gagal menyimpan pengumuman.");
-        return;
-      }
-    } else {
-      const gasRes = await callAppsScriptPost({
-        action: "save_announcement",
-        title,
-        message,
-        gatherRequired,
-        updatedBy: smtAuthSession.name,
-        passcode: smtAuthSession._mgrPass || "",
-      });
-      if (!gasRes?.ok) {
-        showMgrAnnError(gasRes?.error || "Gagal menyimpan pengumuman ke Apps Script.");
-        return;
-      }
-      annResData = { ok: true, announcement: gasRes.announcement };
+    const res = await fetch("/api/announcement", {
+      method: "POST",
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+        authorization: `Bearer ${smtAuthSession.token}`,
+      }),
+      body: JSON.stringify({ title, message, gatherRequired }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      showMgrAnnError(data?.error || "Gagal menyimpan pengumuman.");
+      return;
     }
-
     const prevKey = lastAnnouncementKey;
-    if (annResData.world) {
-      worldData = annResData.world;
+    if (data.world) {
+      worldData = data.world;
       engine?.applyWorldSnapshot?.(worldData);
     } else if (worldData) {
-      worldData.announcement = annResData.announcement || null;
+      worldData.announcement = data.announcement || null;
     }
     syncAnnouncementUI(prevKey);
     showToast(
@@ -2298,51 +2061,22 @@ mgrAnnClearBtn?.addEventListener("click", async () => {
   showMgrAnnError("");
   mgrAnnClearBtn.disabled = true;
   try {
-    let clearedData = null;
-    if (!smtAuthSession.viaGas) {
-      const res = await fetch("/api/announcement", {
-        method: "POST",
-        headers: buildVisitorHeaders({
-          "content-type": "application/json",
-          "x-meadow-client": "1",
-          authorization: `Bearer ${smtAuthSession.token}`,
-        }),
-        body: JSON.stringify({ action: "clear" }),
-      }).catch(() => null);
-      const data = res ? await readJsonResponseSafe(res) : null;
-      if (res && res.ok && data?.ok) {
-        clearedData = data;
-      } else if (!res || res.status >= 500 || res.status === 404 || res.status === 401 || !data) {
-        const gasRes = await callAppsScriptPost({
-          action: "save_announcement",
-          clear: true,
-          passcode: smtAuthSession._mgrPass || "",
-        });
-        if (gasRes?.ok) {
-          clearedData = { ok: true, announcement: null };
-        } else {
-          showMgrAnnError(gasRes?.error || data?.error || "Gagal menghapus pengumuman.");
-          return;
-        }
-      } else {
-        showMgrAnnError(data?.error || "Gagal menghapus pengumuman.");
-        return;
-      }
-    } else {
-      const gasRes = await callAppsScriptPost({
-        action: "save_announcement",
-        clear: true,
-        passcode: smtAuthSession._mgrPass || "",
-      });
-      if (!gasRes?.ok) {
-        showMgrAnnError(gasRes?.error || "Gagal menghapus pengumuman.");
-        return;
-      }
-      clearedData = { ok: true, announcement: null };
+    const res = await fetch("/api/announcement", {
+      method: "POST",
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+        authorization: `Bearer ${smtAuthSession.token}`,
+      }),
+      body: JSON.stringify({ action: "clear" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      showMgrAnnError(data?.error || "Gagal menghapus pengumuman.");
+      return;
     }
-
-    if (clearedData.world) {
-      worldData = clearedData.world;
+    if (data.world) {
+      worldData = data.world;
       engine?.applyWorldSnapshot?.(worldData);
     } else if (worldData) {
       worldData.announcement = null;
@@ -2626,148 +2360,25 @@ if (!isOgCapture) {
 
 window.__geminIslandMp = mpClient;
 
-let worldFetchInFlight = null;
-
-async function fetchWorldFromGasFallback() {
-  const gasUrl = getAppsScriptConfigUrl();
-  if (!gasUrl) return null;
-  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = ac ? setTimeout(() => ac.abort(), 10000) : null;
-  try {
-    const res = await fetch(`${gasUrl}?action=api`, {
-      method: "GET",
-      redirect: "follow",
-      ...(ac ? { signal: ac.signal } : {}),
-    });
-    if (!res.ok) return null;
-    const gas = await readJsonResponseSafe(res);
-    if (!gas || !gas.ok) return null;
-    const accts = Array.isArray(gas.accounts) ? gas.accounts : [];
-    const stats = gas.smtStatsByNik && typeof gas.smtStatsByNik === "object" ? gas.smtStatsByNik : {};
-    const names = [];
-    for (const a of accts) {
-      if (a?.name) names.push(a.name);
-    }
-    const existingVillagers = worldData?.villagers || [];
-    const villagers = existingVillagers.length > 0
-      ? existingVillagers
-      : accts.map((a, idx) => {
-          const nik = String(a.nik || "").trim();
-          const st = stats[nik] || {};
-          return {
-            id: `smt-char-${nik || idx}`,
-            name: String(a.name || nik),
-            avatar: gas.avatars?.[nik] || undefined,
-            smtAccount: {
-              nik,
-              name: String(a.name || nik),
-              displayName: `${nik} · ${a.name || nik}`,
-              furnipro: st.furnipro ?? null,
-              commser: st.commser ?? null,
-              furniture: st.furniture ?? null,
-              accessoris: st.accessoris ?? null,
-              photoUrl: st.photoUrl ?? null,
-              weeks: Array.isArray(st.weeks) ? st.weeks : [],
-              weeklyTargets: Array.isArray(st.weeklyTargets) ? st.weeklyTargets : gas.weeklyTargets || [],
-              totalWeeklySales: st.totalWeeklySales ?? 0,
-              activeWeeksCount: st.activeWeeksCount ?? 0,
-              bestWeekLabel: st.bestWeekLabel ?? null,
-              bestWeekSales: st.bestWeekSales ?? 0,
-              deptSales: st.deptSales || gas.deptSalesByNik?.[nik] || {},
-              buildingId: `smt-bldg-${nik}`,
-              villagerId: `smt-char-${nik}`,
-            },
-          };
-        });
-    return {
-      ...(worldData || { creations: [], paths: [], props: [], terrainZones: [] }),
-      islandTitle: gas.islandName || "ISLAND OF J370",
-      villagers,
-      smtTargets: Array.isArray(gas.deptTargets) ? gas.deptTargets : worldData?.smtTargets || [],
-      smtMainTargets: Array.isArray(gas.smtMainTargets) ? gas.smtMainTargets : worldData?.smtMainTargets || [],
-      weeklyTargets: Array.isArray(gas.weeklyTargets) ? gas.weeklyTargets : worldData?.weeklyTargets || [],
-      topPerformers: Array.isArray(gas.topPerformers) ? gas.topPerformers : worldData?.topPerformers || [],
-      managerResume: gas.managerResume || worldData?.managerResume || null,
-      furniproTarget: gas.furniproTarget || 40,
-      commserTarget: gas.commserTarget || 1000000,
-      announcement: gas.announcement ?? null,
-      managerSetupRequired: gas.managerConfigured === false,
-      smtLoginNames: names,
-    };
-  } catch {
-    return null;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 async function fetchWorldSnapshot(isInitial = false) {
-  if (worldFetchInFlight) return worldFetchInFlight;
-
-  const run = (async () => {
-    const maxAttempts = isInitial ? 3 : 1;
-    let lastErr = null;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = ac ? setTimeout(() => ac.abort(), 12000) : null;
-      try {
-        const res = await fetch("/api/world", {
-          headers: buildVisitorHeaders(),
-          cache: "no-store",
-          ...(ac ? { signal: ac.signal } : {}),
-        });
-        if (res.ok) {
-          const next = await readJsonResponseSafe(res);
-          if (next) {
-            if (next.visitorToken) storeVisitorToken(next.visitorToken);
-            if (isInitial) {
-              lastAnnouncementKey = getAnnouncementKey(next.announcement || null);
-            }
-            applyIncomingWorldSnapshot(next);
-            if (isInitial && !isOgCapture && !smtAuthSession) {
-              openAuthGate({ showCharStep: false });
-            }
-            return true;
-          }
-        }
-        lastErr = new Error(`HTTP ${res.status}`);
-      } catch (err) {
-        lastErr = err;
-      } finally {
-        if (timer) clearTimeout(timer);
+  try {
+    const res = await fetch("/api/world", {
+      headers: buildVisitorHeaders(),
+    });
+    if (res.ok) {
+      const next = await res.json();
+      if (next?.visitorToken) storeVisitorToken(next.visitorToken);
+      if (isInitial) {
+        lastAnnouncementKey = getAnnouncementKey(next?.announcement || null);
       }
-      if (attempt < maxAttempts - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
-      }
-    }
-
-    if (isInitial && !worldData) {
-      const gasWorld = await fetchWorldFromGasFallback();
-      if (gasWorld) {
-        lastAnnouncementKey = getAnnouncementKey(gasWorld.announcement || null);
-        applyIncomingWorldSnapshot(gasWorld);
-        if (!isOgCapture && !smtAuthSession) {
-          openAuthGate({ showCharStep: false });
-        }
-        return true;
-      }
-    }
-
-    if (isInitial) {
-      if (lastErr) {
-        console.warn("World initial fetch delayed, retrying on next poll:", lastErr);
-      }
-      if (!isOgCapture && !smtAuthSession) {
+      applyIncomingWorldSnapshot(next);
+      if (isInitial && !isOgCapture && !smtAuthSession) {
         openAuthGate({ showCharStep: false });
       }
     }
-    return false;
-  })().finally(() => {
-    worldFetchInFlight = null;
-  });
-
-  worldFetchInFlight = run;
-  return run;
+  } catch (err) {
+    console.error("Failed to fetch world:", err);
+  }
 }
 
 if (!isOgCapture) {
