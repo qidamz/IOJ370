@@ -52,6 +52,11 @@ import {
 const CITY_SIGN_POS = [3.8, -10.8];
 const CITY_SIGN_YAW = 0.62;
 const MAX_SHADER_ZONES = 28;
+const INTERACTIVE_VENUE_LABELS = {
+  "food-court-j370": "Jajan di Food Court J370",
+  "kuda-putar-j370": "Naik Kuda Putar J370",
+  "roller-coaster-j370": "Naik Roller Coaster J370",
+};
 
 export const ISLAND_HALF_EXTENT = 163.5;
 export const ISLAND_SUPERELLIPSE_EXP = 3.1;
@@ -1805,6 +1810,16 @@ class CreationSimEntity {
     this.orbitAngle = (index * 1.9) % (Math.PI * 2);
     this.interactive = null;
     this.staticRootFrozen = false;
+    this.venueBoostUntil = 0;
+    this.coasterTrainGroup = null;
+    this.coasterCurve = null;
+    this.coasterPhase = 0;
+    this.coasterSpeedKmh = 48;
+    this.coasterGForce = 1.0;
+    this.coasterLeadSlope = 0;
+    this.carouselAngle = (index * 0.7) % (Math.PI * 2);
+    this._coasterTmpPos = new THREE.Vector3();
+    this._coasterTmpTan = new THREE.Vector3();
 
     // Las Vegas Emoji Sphere eye-tracking & playful spin state
     this.eyeGazeX = 0;
@@ -1817,6 +1832,70 @@ class CreationSimEntity {
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.yaw;
     this.group.scale.setScalar(this.spawnScale);
+  }
+
+  ensureRollerCoasterTrain(worldUnit) {
+    if (this.id !== "roller-coaster-j370" || this.coasterTrainGroup) return;
+    const u = worldUnit || getWorldVoxelSize(this.data?.scaleClass || "large");
+    const trackPts = [
+      new THREE.Vector3(-7 * u, 6.2 * u, 3 * u),
+      new THREE.Vector3(-7 * u, 12.1 * u, -6 * u),
+      new THREE.Vector3(0 * u, 17.1 * u, -6 * u),
+      new THREE.Vector3(7 * u, 13.1 * u, -6 * u),
+      new THREE.Vector3(7 * u, 7.1 * u, 3 * u),
+    ];
+    this.coasterCurve = new THREE.CatmullRomCurve3(trackPts, true, "centripetal", 0.42);
+
+    const train = new THREE.Group();
+    train.name = "coaster_train_group";
+    const carGeo = new THREE.BoxGeometry(0.46, 0.34, 0.62);
+    const roofGeo = new THREE.BoxGeometry(0.38, 0.14, 0.44);
+    const carColors = [0xff4f44, 0xf6c343, 0x3bd8e8];
+    for (let i = 0; i < 3; i++) {
+      const car = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: carColors[i % carColors.length],
+        roughness: 0.4,
+        metalness: 0.15,
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: i === 0 ? 0xffd166 : 0x22d3ee,
+        emissiveIntensity: i === 0 ? 0.45 : 0.25,
+        roughness: 0.35,
+      });
+      const body = new THREE.Mesh(carGeo, bodyMat);
+      body.position.y = 0.17;
+      body.castShadow = true;
+      const trim = new THREE.Mesh(roofGeo, trimMat);
+      trim.position.y = 0.39;
+      car.add(body, trim);
+      car.userData.carIndex = i;
+      train.add(car);
+    }
+    this.coasterTrainGroup = train;
+    this.group.add(train);
+  }
+
+  stepRollerCoasterTrain(dt) {
+    if (!this.coasterTrainGroup || !this.coasterCurve) return;
+    const tan0 = this.coasterCurve.getTangentAt(this.coasterPhase, this._coasterTmpTan).normalize();
+    const slopeFactor = Math.max(0.62, Math.min(1.88, 1.04 - tan0.y * 0.95));
+    const boostFactor = this.venueBoostUntil > Date.now() ? 1.42 : 1.0;
+    const speedFactor = (this.moveFactor || 1.0) * slopeFactor * boostFactor;
+    this.coasterPhase = (this.coasterPhase + dt * 0.145 * speedFactor) % 1;
+    this.coasterSpeedKmh = Math.round(42 * speedFactor);
+    this.coasterLeadSlope = tan0.y;
+    this.coasterGForce = Number(Math.max(0.45, Math.min(2.85, 1.0 + Math.abs(tan0.y) * 1.45 + (speedFactor - 1) * 0.55)).toFixed(2));
+    const cars = this.coasterTrainGroup.children;
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i];
+      const u = (this.coasterPhase - i * 0.048 + 1) % 1;
+      const pos = this.coasterCurve.getPointAt(u, this._coasterTmpPos);
+      const tan = this.coasterCurve.getTangentAt(u, this._coasterTmpTan).normalize();
+      car.position.copy(pos);
+      car.lookAt(pos.x + tan.x, pos.y + tan.y, pos.z + tan.z);
+    }
   }
 
   unfreezeStaticRoot() {
@@ -2000,6 +2079,11 @@ class CreationSimEntity {
       if (this.smtSignMesh) {
         this.group.remove(this.smtSignMesh);
       }
+      if (this.coasterTrainGroup) {
+        this.group.remove(this.coasterTrainGroup);
+        this.coasterTrainGroup = null;
+        this.coasterCurve = null;
+      }
       creationsGroup.remove(this.group);
       this.group.userData.dispose?.();
       if (this.secondaryVehicle) {
@@ -2036,11 +2120,17 @@ class CreationSimEntity {
         this.smtSignMesh.position.set(0, this.topY + 0.72, 0);
         this.group.add(this.smtSignMesh);
       }
+      if (this.id === "roller-coaster-j370") {
+        this.ensureRollerCoasterTrain(worldUnit);
+      }
       this.group.position.set(this.x, this.y, this.z);
       this.group.rotation.y = this.yaw;
       creationsGroup.add(this.group);
     } else if (creationsGroup && this.secondaryVehicle && !this.secondaryVehicle.group.parent) {
       creationsGroup.add(this.secondaryVehicle.group);
+    }
+    if (this.id === "roller-coaster-j370" && !this.coasterTrainGroup) {
+      this.ensureRollerCoasterTrain(getWorldVoxelSize(creation.scaleClass));
     }
     const desiredInteractionKind = creation.blueprint?.interaction?.kind || null;
     if (!this.interactive || rebuiltGroup || this.interactive.kind !== desiredInteractionKind) {
@@ -2766,13 +2856,15 @@ class CreationSimEntity {
     if (isStationaryLandmark && this.staticRootFrozen) {
       const animFn = this.group.userData?.animate;
       const hasFeed = Boolean(this.feedMesh && this.feedMesh.visible);
-      if (!this.interactive && !this.isVegasSphere && !hasFeed && !animFn) {
+      const hasSign = Boolean(this.smtSignMesh && this.smtSignMesh.visible);
+      if (!this.interactive && !this.isVegasSphere && !hasFeed && !hasSign && !animFn && !this.coasterTrainGroup) {
         return;
       }
+      const boostMul = this.venueBoostUntil > Date.now() ? 2.6 : 1.0;
       if (this.feedReading?.kind === "wind" && typeof this.feedReading.value === "number") {
-        this.moveFactor = Math.max(0.45, Math.min(2.1, this.feedReading.value / 15));
+        this.moveFactor = Math.max(0.45, Math.min(2.1, this.feedReading.value / 15)) * boostMul;
       } else {
-        this.moveFactor = 1.0;
+        this.moveFactor = 1.0 * boostMul;
       }
       this.interactive?.step?.(dt, t, {
         viewerPos,
@@ -2787,6 +2879,17 @@ class CreationSimEntity {
           : camAz;
         this.feedMesh.rotation.y = targetAz - this.yaw;
       }
+      if (hasSign) {
+        const targetAz = viewerPos
+          ? Math.atan2(viewerPos.x - this.x, viewerPos.z - this.z)
+          : camAz;
+        this.smtSignMesh.rotation.y = targetAz - this.yaw;
+      }
+      if (this.venueBoostUntil > Date.now()) {
+        this.moveFactor = 1.55;
+      } else {
+        this.moveFactor = 1.0;
+      }
       if (animFn) {
         const dxF = simCtx ? this.x - simCtx.focusX : 0;
         const dzF = simCtx ? this.z - simCtx.focusZ : 0;
@@ -2794,6 +2897,17 @@ class CreationSimEntity {
         if (!farAway || ((simCtx.frameTick + this.index) & 1) === 0) {
           animFn(t, { wheelAngle: 0, moveFactor: this.moveFactor });
         }
+      }
+      if (this.id === "kuda-putar-j370") {
+        const cSpeed = this.venueBoostUntil > Date.now() ? 1.48 : 0.95;
+        this.carouselAngle = (this.carouselAngle + dt * cSpeed) % (Math.PI * 2);
+        const cPivot = this.group?.userData?.partPivots?.carousel_horses_ring?.pivot;
+        if (cPivot) {
+          cPivot.rotation.y = this.carouselAngle;
+        }
+      }
+      if (this.coasterTrainGroup) {
+        this.stepRollerCoasterTrain(dt);
       }
       if (this.isVegasSphere) {
         this.updateVegasSphereEyes(dt, t, simCtx?.vehicles || allEntities);
@@ -3092,10 +3206,11 @@ class CreationSimEntity {
       } else if (typeof this.data?.yaw === "number") {
         this.yaw = this.data.yaw;
       }
+      const boostMul = this.venueBoostUntil > Date.now() ? 2.6 : 1.0;
       if (this.feedReading?.kind === "wind" && typeof this.feedReading.value === "number") {
-        this.moveFactor = Math.max(0.45, Math.min(2.1, this.feedReading.value / 15));
+        this.moveFactor = Math.max(0.45, Math.min(2.1, this.feedReading.value / 15)) * boostMul;
       } else {
-        this.moveFactor = 1.0;
+        this.moveFactor = 1.0 * boostMul;
       }
     }
 
@@ -3154,6 +3269,10 @@ class CreationSimEntity {
       moveFactor: this.moveFactor,
     });
 
+    if (this.coasterTrainGroup) {
+      this.stepRollerCoasterTrain(dt);
+    }
+
     if (this.isVegasSphere) {
       this.updateVegasSphereEyes(dt, t, vehiclePeers);
     }
@@ -3162,6 +3281,16 @@ class CreationSimEntity {
   dispose(creationsGroup = null) {
     this.interactive?.dispose?.();
     this.interactive = null;
+    if (this.coasterTrainGroup) {
+      this.coasterTrainGroup.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.geometry?.dispose?.();
+          obj.material?.dispose?.();
+        }
+      });
+      this.coasterTrainGroup = null;
+      this.coasterCurve = null;
+    }
     if (this.feedMesh) {
       this.feedMesh.geometry.dispose();
       this.feedMesh.material.dispose();
@@ -3310,6 +3439,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     antialias: !isSoftwareProbe,
     powerPreference: "high-performance",
     preserveDrawingBuffer: ogMode,
+  });
+  let webglContextLost = false;
+  canvas.addEventListener("webglcontextlost", (ev) => {
+    ev.preventDefault();
+    webglContextLost = true;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    webglContextLost = false;
   });
   const gl = renderer.getContext();
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
@@ -3606,6 +3743,34 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   localAvatarRig.root.visible = !ogMode;
   scene.add(localAvatarRig.root);
   let waveTimer = 0;
+  const localEmote = { kind: "", timer: 0, duration: 1.0 };
+
+  // Pre-allocated scratch vectors & reusable Food Court steam puff pool (zero per-frame allocations)
+  const _ridePos = new THREE.Vector3();
+  const _rideAhead = new THREE.Vector3();
+  const _rideTarget = new THREE.Vector3();
+  const _rideFwd = new THREE.Vector3();
+  const _rideRight = new THREE.Vector3();
+  const _rideSteamAnchor = new THREE.Vector3();
+  const diningSteamGroup = new THREE.Group();
+  diningSteamGroup.visible = false;
+  const diningSteamGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  const diningSteamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff8ea,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+  });
+  const diningSteamPuffs = [];
+  for (let i = 0; i < 6; i++) {
+    const puff = new THREE.Mesh(diningSteamGeo, diningSteamMat);
+    puff.position.set(((i % 3) - 1) * 0.08, 0.06 + i * 0.09, ((i % 2) - 0.5) * 0.06);
+    diningSteamPuffs.push(puff);
+    diningSteamGroup.add(puff);
+  }
+  scene.add(diningSteamGroup);
+
+  let activeVenueActivity = null;
 
   const remotePlayers = new RemotePlayerManager();
   remotePlayers.group.visible = !ogMode;
@@ -5364,11 +5529,23 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function triggerLocalWave() {
     waveTimer = 1.85;
+    if (localEmote.timer > 0) {
+      localEmote.kind = "";
+      localEmote.timer = 0;
+    }
     callbacks.onLocalEmote?.("wave");
     return true;
   }
 
   function triggerLocalJump() {
+    if (activeVenueActivity) {
+      if (activeVenueActivity.kind === "dining") {
+        consumeVenueBite();
+      } else {
+        triggerCoasterHandsUp();
+      }
+      return true;
+    }
     if (fp.jumpY <= 0.02 && fp.jumpVy <= 0.05) {
       fp.jumpVy = 6.2;
     }
@@ -5376,11 +5553,323 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return true;
   }
 
+  function triggerLocalEmoteAction(kind, durationSec) {
+    waveTimer = 0;
+    localEmote.kind = kind;
+    localEmote.timer = durationSec;
+    localEmote.duration = durationSec;
+    callbacks.onLocalEmote?.(kind);
+    return true;
+  }
+
+  function triggerLocalDance() {
+    return triggerLocalEmoteAction("dance", 3.2);
+  }
+
+  function triggerLocalFlip() {
+    if (!activeVenueActivity && fp.jumpY <= 0.02 && fp.jumpVy <= 0.05) {
+      fp.jumpVy = 5.4;
+    }
+    return triggerLocalEmoteAction("flip", 0.92);
+  }
+
+  function triggerLocalPowerUp() {
+    return triggerLocalEmoteAction("powerup", 2.8);
+  }
+
+  function triggerLocalCheer() {
+    return triggerLocalEmoteAction("cheer", 2.2);
+  }
+
+  function getBaseFpFov() {
+    const w = canvas.clientWidth || window.innerWidth || 1280;
+    const h = Math.max(1, canvas.clientHeight || window.innerHeight || 800);
+    return w / h < 0.8 ? 72 : 62;
+  }
+
+  function getVenueActivityState() {
+    if (!activeVenueActivity) return null;
+    const ent = creationEntities.get(activeVenueActivity.venueId) || null;
+    const isCoaster = activeVenueActivity.kind === "coaster";
+    const isCarousel = activeVenueActivity.kind === "carousel";
+    const altM = isCoaster && ent ? Math.max(1.2, Number(((_ridePos.y || 3.4) * 2.2).toFixed(1))) : isCarousel ? 3.2 : 0.9;
+    return {
+      venueId: activeVenueActivity.venueId,
+      kind: activeVenueActivity.kind,
+      item: activeVenueActivity.item,
+      seatMode: activeVenueActivity.seatMode,
+      handsUpActive: Date.now() < activeVenueActivity.handsUpUntil,
+      bitesLeft: activeVenueActivity.bitesLeft,
+      bitesTotal: activeVenueActivity.bitesTotal,
+      speedKmh: isCoaster ? ent?.coasterSpeedKmh || 54 : isCarousel ? 16 : 0,
+      gForce: isCoaster ? ent?.coasterGForce || 1.2 : isCarousel ? 1.1 : 1.0,
+      rpm: isCarousel ? (ent && ent.venueBoostUntil > Date.now() ? 14 : 9) : 0,
+      altitudeM: altM,
+    };
+  }
+
+  function emitVenueTelemetry(force = false) {
+    if (!activeVenueActivity) return;
+    const nowMs = performance.now();
+    if (!force && nowMs - activeVenueActivity.lastTelemetryAt < 120) return;
+    activeVenueActivity.lastTelemetryAt = nowMs;
+    callbacks.onVenueActivityChange?.(getVenueActivityState());
+  }
+
+  function startVenueActivity(venueId, item = null) {
+    if (!venueId) return false;
+    const ent = ensureCreationBuilt(venueId);
+    if (!ent) return false;
+
+    cancelIntroSweep("walk");
+    clearCharacterSelection();
+    if (interiorSystem.isInside()) {
+      exitCurrentBuilding();
+    }
+    if (interiorSystem.isRiding()) {
+      hopOffCurrentVehicle();
+    }
+    if (interiorSystem.isSitting()) {
+      interiorSystem.standUp();
+    }
+
+    ent.venueBoostUntil = Date.now() + 45_000;
+    highlightedId = venueId;
+
+    const kind =
+      venueId === "roller-coaster-j370"
+        ? "coaster"
+        : venueId === "kuda-putar-j370"
+          ? "carousel"
+          : "dining";
+    const resolvedItem = item && typeof item === "object"
+      ? item
+      : kind === "dining"
+        ? { id: "ramen-ayam-j370", name: "Ramen Katsu Hangat", category: "makanan", price: 0 }
+        : kind === "carousel"
+          ? { id: "tiket-kuda-putar", name: "Tiket Kuda Putar J370", category: "wahana", price: 0 }
+          : { id: "tiket-roller-coaster", name: "Tiket Roller Coaster J370", category: "wahana", price: 0 };
+
+    const defaultSeatMode = kind === "dining" ? "chase" : "fp";
+    activeVenueActivity = {
+      venueId,
+      kind,
+      item: resolvedItem,
+      seatMode: defaultSeatMode,
+      lookYawOffset: kind === "dining" ? 0.18 : 0,
+      lookPitchOffset: kind === "dining" ? -0.14 : -0.05,
+      handsUpUntil: Date.now() + 1800,
+      bitesTotal: 5,
+      bitesLeft: 5,
+      startedAt: Date.now(),
+      lastTelemetryAt: 0,
+      savedReturnPose: { x: fp.x, z: fp.z, yaw: fp.yaw },
+    };
+
+    clearInteractiveHover();
+    callbacks.onHoverCreation?.(null, 0, 0, null);
+    pointerGesture = null;
+    activePointers.clear();
+    fpTouchLook = null;
+    releaseWalkPointerLock();
+
+    fp.active = true;
+    hasWalkedOnce = true;
+    dragMode = "walk";
+    fp.settleT = 1;
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.jumpY = 0;
+    fp.jumpVy = 0;
+    fp.horizSpeed = 0;
+    fp.sprinting = false;
+
+    if (kind === "dining") {
+      localAvatarRig.setHeldFoodItem(resolvedItem);
+      const isWarmFood = resolvedItem.category !== "minuman";
+      diningSteamGroup.visible = isWarmFood;
+      localEmote.kind = isWarmFood ? "eat" : "drink";
+      localEmote.timer = 1.2;
+      localEmote.duration = 1.2;
+    } else {
+      localAvatarRig.setHeldFoodItem(null);
+      diningSteamGroup.visible = false;
+      localEmote.kind = "cheer";
+      localEmote.timer = 1.6;
+      localEmote.duration = 1.6;
+    }
+
+    localAvatarRig.setFirstPersonMode(defaultSeatMode === "fp");
+    if (localNameplate) {
+      localNameplate.visible = !ogMode && defaultSeatMode !== "fp" && Boolean(controlledAccount);
+    }
+
+    sun.intensity = 2.25;
+    hemi.intensity = 1.12;
+    skyDome.visible = true;
+    syncComposerCamera(fpCamera);
+    canvas.style.cursor = "grab";
+    lastUnlockedFpMouse = null;
+
+    callbacks.onDragModeChange?.("walk");
+    refreshInteractionTarget();
+    emitVenueTelemetry(true);
+    return true;
+  }
+
+  function toggleVenueCameraView() {
+    if (!activeVenueActivity) return null;
+    activeVenueActivity.seatMode = activeVenueActivity.seatMode === "fp" ? "chase" : "fp";
+    const isFpView = activeVenueActivity.seatMode === "fp";
+    localAvatarRig.setFirstPersonMode(isFpView);
+    if (localNameplate) {
+      localNameplate.visible = !ogMode && !isFpView && Boolean(controlledAccount);
+    }
+    emitVenueTelemetry(true);
+    return activeVenueActivity.seatMode;
+  }
+
+  function triggerCoasterHandsUp() {
+    if (!activeVenueActivity) return false;
+    activeVenueActivity.handsUpUntil = Date.now() + 2500;
+    triggerLocalCheer();
+    emitVenueTelemetry(true);
+    return true;
+  }
+
+  function consumeVenueBite() {
+    if (!activeVenueActivity || activeVenueActivity.kind !== "dining") return false;
+    if (activeVenueActivity.bitesLeft <= 0) {
+      activeVenueActivity.bitesLeft = activeVenueActivity.bitesTotal;
+    } else {
+      activeVenueActivity.bitesLeft = Math.max(0, activeVenueActivity.bitesLeft - 1);
+    }
+    const emoteKind = activeVenueActivity.item?.category === "minuman" ? "drink" : "eat";
+    triggerLocalEmoteAction(emoteKind, 1.18);
+    if (activeVenueActivity.bitesLeft === 0) {
+      diningSteamGroup.visible = false;
+      setTimeout(() => {
+        if (activeVenueActivity?.kind === "dining" && activeVenueActivity.bitesLeft === 0) {
+          triggerLocalCheer();
+        }
+      }, 650);
+    }
+    emitVenueTelemetry(true);
+    return true;
+  }
+
+  function exitVenueActivity(keepCurrentCamera = false) {
+    if (!activeVenueActivity) return false;
+    const prevVenueId = activeVenueActivity.venueId;
+    activeVenueActivity = null;
+    localAvatarRig.setHeldFoodItem(null);
+    localAvatarRig.setFirstPersonMode(fp.active && !keepCurrentCamera);
+    diningSteamGroup.visible = false;
+    localEmote.kind = "";
+    localEmote.timer = 0;
+
+    const baseFov = getBaseFpFov();
+    if (Math.abs(fpCamera.fov - baseFov) > 0.05) {
+      fpCamera.fov = baseFov;
+      fpCamera.updateProjectionMatrix();
+    }
+
+    const ent = creationEntities.get(prevVenueId);
+    if (ent) {
+      const fwdX = Math.sin(ent.yaw || 0);
+      const fwdZ = Math.cos(ent.yaw || 0);
+      const standDist = prevVenueId === "roller-coaster-j370" ? 8.2 : 6.2;
+      const [rx, rz] = resolveWalkPosition(ent.x + fwdX * standDist, ent.z + fwdZ * standDist, fp.feetY);
+      fp.x = rx;
+      fp.z = rz;
+      fp.yaw = fp.goalYaw = Math.atan2(-(ent.x - rx), -(ent.z - rz));
+      fp.pitch = fp.goalPitch = -0.02;
+      const gY = getWalkSurfaceHeight(rx, rz, fp.feetY);
+      fp.walkSurfaceY = gY;
+      fp.feetY = gY;
+      fp.y = gY + FP_EYE_HEIGHT;
+    }
+
+    callbacks.onVenueActivityChange?.(null);
+    if (!keepCurrentCamera) {
+      setDragMode("pan");
+      if (ent) {
+        focusOn(ent.x, ent.z, prevVenueId === "roller-coaster-j370" ? 1.22 : 1.52);
+      }
+    }
+    syncLocalNameplate();
+    refreshInteractionTarget();
+    return true;
+  }
+
+  function focusVenueById(venueId) {
+    const ent = ensureCreationBuilt(venueId);
+    if (!ent) return false;
+    cancelIntroSweep();
+    const fwdX = Math.sin(ent.yaw || 0);
+    const fwdZ = Math.cos(ent.yaw || 0);
+    const standDist = venueId === "roller-coaster-j370" ? 8.2 : 6.2;
+    const gx = ent.x + fwdX * standDist;
+    const gz = ent.z + fwdZ * standDist;
+    const [rx, rz] = resolveWalkPosition(gx, gz, fp.feetY);
+    fp.x = rx;
+    fp.z = rz;
+    const lookYaw = Math.atan2(-(ent.x - rx), -(ent.z - rz));
+    fp.yaw = fp.goalYaw = lookYaw;
+    const gY = getWalkSurfaceHeight(rx, rz, fp.feetY);
+    fp.walkSurfaceY = gY;
+    fp.feetY = gY;
+    fp.y = gY + FP_EYE_HEIGHT;
+    if (fp.active) {
+      fpCamera.position.set(fp.x, fp.y, fp.z);
+      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
+      fpCamera.updateMatrixWorld();
+    } else {
+      focusOn(ent.x, ent.z, venueId === "roller-coaster-j370" ? 1.25 : 1.55);
+    }
+    highlightedId = venueId;
+    refreshInteractionTarget();
+    return true;
+  }
+
+  function triggerVenueExperience(venueId, item = null) {
+    return startVenueActivity(venueId, item);
+  }
+
+  function getActiveEmoteName(fallbackAnim) {
+    if (localEmote.timer > 0 && localEmote.kind) return localEmote.kind;
+    if (waveTimer > 0) return "wave";
+    return fallbackAnim;
+  }
+
   function getLocalMultiplayerPose() {
     const room = interiorSystem.getCurrentRoomId();
     const rideState = interiorSystem.getRidingState();
     const seatPose = interiorSystem.isSitting() ? interiorSystem.getSeatPose() : null;
     const mode = fp.active ? "walk" : "aerial";
+
+    if (activeVenueActivity) {
+      const animName =
+        activeVenueActivity.kind === "dining"
+          ? getActiveEmoteName("sit")
+          : Date.now() < activeVenueActivity.handsUpUntil
+            ? "cheer"
+            : "ride";
+      return {
+        mode: "walk",
+        x: fp.x,
+        y: fp.feetY,
+        z: fp.z,
+        yaw: fp.yaw,
+        pitch: fp.pitch,
+        vx: 0,
+        vz: 0,
+        anim: animName,
+        ride: null,
+        seat: 0,
+        room: null,
+      };
+    }
 
     if (room) {
       const lx = seatPose ? seatPose.x : fp.localX;
@@ -5394,9 +5883,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             ? "run"
             : fp.horizSpeed > 0.35
               ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
+              : getActiveEmoteName("idle");
       return {
         mode: "walk",
         x: lx,
@@ -5456,9 +5943,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             ? "run"
             : fp.horizSpeed > 0.35
               ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
+              : getActiveEmoteName("idle");
       return {
         mode: "walk",
         x: fp.x,
@@ -5484,9 +5969,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             ? "run"
             : fp.horizSpeed > 0.35
               ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
+              : getActiveEmoteName("idle");
       return {
         mode: "walk",
         x: fp.x,
@@ -5512,7 +5995,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       pitch: 0,
       vx: 0,
       vz: 0,
-      anim: waveTimer > 0 ? "wave" : "idle",
+      anim: getActiveEmoteName("idle"),
       ride: null,
       seat: 0,
       room: null,
@@ -5578,22 +6061,40 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       pitch: fp.pitch,
     });
     if (!target && !inside) {
-      const infoEnt = creationEntities.get("pusat-informasi-j370");
-      if (infoEnt) {
-        const refX = fp.active || controlledAccount ? fp.x : cam.tx;
-        const refZ = fp.active || controlledAccount ? fp.z : cam.tz;
-        if (Math.hypot(refX - infoEnt.x, refZ - infoEnt.z) <= 11.5) {
-          target = {
-            kind: "info_center",
-            id: "pusat-informasi-j370",
-            label: "Buka Pusat Informasi J370",
-            keyHint: "E",
-            execute: () => {
-              callbacks.onOpenInfoCenter?.(infoEnt.data);
-              return { ok: true };
-            },
-          };
+      const refX = fp.active || controlledAccount ? fp.x : cam.tx;
+      const refZ = fp.active || controlledAccount ? fp.z : cam.tz;
+      const candidates = [
+        { id: "pusat-informasi-j370", kind: "info_center", label: "Buka Pusat Informasi J370", maxDist: 11.5 },
+        { id: "food-court-j370", kind: "venue", label: INTERACTIVE_VENUE_LABELS["food-court-j370"], maxDist: 11.5 },
+        { id: "kuda-putar-j370", kind: "venue", label: INTERACTIVE_VENUE_LABELS["kuda-putar-j370"], maxDist: 11.5 },
+        { id: "roller-coaster-j370", kind: "venue", label: INTERACTIVE_VENUE_LABELS["roller-coaster-j370"], maxDist: 13.5 },
+      ];
+      let bestCand = null;
+      let bestDist = Infinity;
+      for (const cSpec of candidates) {
+        const ent = creationEntities.get(cSpec.id);
+        if (!ent) continue;
+        const d = Math.hypot(refX - ent.x, refZ - ent.z);
+        if (d <= cSpec.maxDist && d < bestDist) {
+          bestDist = d;
+          bestCand = { spec: cSpec, ent };
         }
+      }
+      if (bestCand) {
+        target = {
+          kind: bestCand.spec.kind,
+          id: bestCand.spec.id,
+          label: bestCand.spec.label,
+          keyHint: "E",
+          execute: () => {
+            if (bestCand.spec.kind === "info_center") {
+              callbacks.onOpenInfoCenter?.(bestCand.ent.data);
+            } else {
+              callbacks.onOpenVenue?.(bestCand.ent.data);
+            }
+            return { ok: true };
+          },
+        };
       }
     }
     activeInteractionTarget = target || null;
@@ -6024,6 +6525,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function exitFirstPerson(toHome = false) {
+    if (activeVenueActivity) {
+      exitVenueActivity(true);
+    }
     if (interiorSystem.isInside()) {
       exitCurrentBuilding();
     }
@@ -6133,6 +6637,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function recenterCamera() {
     cancelIntroSweep();
+    if (activeVenueActivity) {
+      exitVenueActivity(true);
+    }
     if (interiorSystem.isInside()) {
       exitCurrentBuilding();
     }
@@ -6321,7 +6828,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         return;
       }
 
-      if (e.button === 0 && document.pointerLockElement !== canvas) {
+      if (e.button === 0 && document.pointerLockElement !== canvas && !activeVenueActivity) {
         requestWalkPointerLock();
       }
       pointerGesture = {
@@ -6373,17 +6880,22 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           fpTouchLook.moved = true;
         }
         if (fpTouchLook.moved) {
-          fp.goalYaw -= dx * 0.0092;
-          fp.goalPitch = Math.max(
-            FP_MIN_PITCH,
-            Math.min(FP_MAX_PITCH, fp.goalPitch - dy * 0.0072),
-          );
+          if (activeVenueActivity) {
+            activeVenueActivity.lookYawOffset = Math.max(-1.75, Math.min(1.75, activeVenueActivity.lookYawOffset - dx * 0.0092));
+            activeVenueActivity.lookPitchOffset = Math.max(-0.55, Math.min(0.65, activeVenueActivity.lookPitchOffset - dy * 0.0072));
+          } else {
+            fp.goalYaw -= dx * 0.0092;
+            fp.goalPitch = Math.max(
+              FP_MIN_PITCH,
+              Math.min(FP_MAX_PITCH, fp.goalPitch - dy * 0.0072),
+            );
+          }
         }
         return;
       }
 
       // FPS mouse-look: when pointer-locked, document mousemove handles raw movementX/Y;
-      // when unlocked (e.g., right after intro sweep before a click), free mouse motion looks around directly!
+      // when unlocked (e.g., right after intro sweep or during venue ride/dining), drag looks around directly!
       if (document.pointerLockElement === canvas) {
         if (pointerGesture && pointerGesture.kind === "fp_look" && pointerGesture.id === e.pointerId) {
           if (Math.hypot(e.movementX || 0, e.movementY || 0) > 4) {
@@ -6394,6 +6906,23 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
 
       if (e.pointerType !== "touch" && !document.querySelector("dialog[open]")) {
+        if (activeVenueActivity) {
+          if (pointerGesture && pointerGesture.kind === "fp_look" && pointerGesture.id === e.pointerId) {
+            const dx = e.clientX - pointerGesture.lastX;
+            const dy = e.clientY - pointerGesture.lastY;
+            pointerGesture.lastX = e.clientX;
+            pointerGesture.lastY = e.clientY;
+            if (Math.hypot(e.clientX - pointerGesture.startX, e.clientY - pointerGesture.startY) > 4) {
+              pointerGesture.moved = true;
+            }
+            if (pointerGesture.moved) {
+              activeVenueActivity.lookYawOffset = Math.max(-1.75, Math.min(1.75, activeVenueActivity.lookYawOffset - dx * 0.0068));
+              activeVenueActivity.lookPitchOffset = Math.max(-0.55, Math.min(0.65, activeVenueActivity.lookPitchOffset - dy * 0.0056));
+              canvas.style.cursor = "grabbing";
+            }
+          }
+          return;
+        }
         const now = performance.now();
         if (lastUnlockedFpMouse && now - lastUnlockedFpMouse.t < 240) {
           const dx = Math.max(-90, Math.min(90, e.clientX - lastUnlockedFpMouse.x));
@@ -6619,6 +7148,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       picked.interactive?.onInspectFocus?.();
       if (picked.id === "pusat-informasi-j370") {
         callbacks.onOpenInfoCenter?.(picked.data);
+      } else if (picked.id in INTERACTIVE_VENUE_LABELS) {
+        callbacks.onOpenVenue?.(picked.data);
       } else {
         callbacks.onSelectCreation?.(picked.data, liveFeedsById[picked.id] || null);
       }
@@ -6741,6 +7272,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         focusOn(picked.x, picked.z, targetZoom);
         if (picked.id === "pusat-informasi-j370") {
           callbacks.onOpenInfoCenter?.(picked.data);
+        } else if (picked.id in INTERACTIVE_VENUE_LABELS) {
+          callbacks.onOpenVenue?.(picked.data);
         } else {
           callbacks.onSelectCreation?.(picked.data, liveFeedsById[picked.id] || null);
         }
@@ -6790,6 +7323,28 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (isKeyboardBlockedByUi(e)) return;
 
     const lowerKey = e.key ? String(e.key).toLowerCase() : "";
+
+    if (activeVenueActivity) {
+      if (!e.repeat && (e.code === "KeyE" || lowerKey === "e" || e.key === "Escape")) {
+        e.preventDefault();
+        exitVenueActivity();
+        return;
+      }
+      if (!e.repeat && (e.code === "KeyV" || lowerKey === "v")) {
+        e.preventDefault();
+        toggleVenueCameraView();
+        return;
+      }
+      if (!e.repeat && e.code === "Space") {
+        e.preventDefault();
+        if (activeVenueActivity.kind === "dining") {
+          consumeVenueBite();
+        } else {
+          triggerCoasterHandsUp();
+        }
+        return;
+      }
+    }
 
     if (!e.repeat && (e.code === "KeyE" || lowerKey === "e")) {
       if (triggerActiveInteraction()) {
@@ -7035,8 +7590,17 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     const t = now * 0.001;
     frameTick = (frameTick + 1) | 0;
 
+    if (webglContextLost) {
+      return;
+    }
     if (waveTimer > 0) {
       waveTimer = Math.max(0, waveTimer - dt);
+    }
+    if (localEmote.timer > 0) {
+      localEmote.timer = Math.max(0, localEmote.timer - dt);
+      if (localEmote.timer <= 0) {
+        localEmote.kind = "";
+      }
     }
     if (pressedKeys.size > 0 && document.querySelector?.("dialog[open]")) {
       pressedKeys.clear();
@@ -7217,7 +7781,170 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         hopOffCurrentVehicle();
       }
 
-      if (rPose) {
+      const venueEnt = activeVenueActivity ? creationEntities.get(activeVenueActivity.venueId) : null;
+      if (activeVenueActivity && !venueEnt) {
+        exitVenueActivity();
+      }
+
+      if (activeVenueActivity && venueEnt) {
+        venueEnt.group.updateMatrixWorld(true);
+        const isChase = activeVenueActivity.seatMode === "chase";
+        const handsUpActive = Date.now() < activeVenueActivity.handsUpUntil;
+        const baseFov = getBaseFpFov();
+        let targetFov = baseFov;
+        let seatWorldX = venueEnt.x;
+        let seatWorldY = venueEnt.y + 0.5;
+        let seatWorldZ = venueEnt.z;
+        let baseForwardYaw = fp.yaw;
+        let basePitch = 0;
+        let camRoll = 0;
+        let animState = "ride";
+
+        if (activeVenueActivity.kind === "coaster" && venueEnt.coasterTrainGroup?.children?.length) {
+          const leadCar = venueEnt.coasterTrainGroup.children[0];
+          leadCar.updateMatrixWorld(true);
+          _ridePos.set(0, 0.24, 0);
+          leadCar.localToWorld(_ridePos);
+          _rideAhead.set(0, 0.24, 2.2);
+          leadCar.localToWorld(_rideAhead);
+          _rideFwd.subVectors(_rideAhead, _ridePos).normalize();
+
+          seatWorldX = _ridePos.x;
+          seatWorldY = _ridePos.y;
+          seatWorldZ = _ridePos.z;
+          baseForwardYaw = Math.atan2(-_rideFwd.x, -_rideFwd.z);
+          basePitch = Math.asin(Math.max(-0.62, Math.min(0.62, _rideFwd.y))) * 0.72;
+          const speedRatio = Math.max(0, Math.min(1, ((venueEnt.coasterSpeedKmh || 48) - 36) / 48));
+          targetFov = baseFov + speedRatio * 18 + (handsUpActive ? 3 : 0);
+          camRoll = Math.sin(t * 2.2) * 0.032 + _rideFwd.y * -0.05;
+          animState = handsUpActive ? "cheer" : "ride";
+        } else if (activeVenueActivity.kind === "carousel") {
+          const u = getWorldVoxelSize(venueEnt.data?.scaleClass || "medium");
+          const cPivot = venueEnt.group?.userData?.partPivots?.carousel_horses_ring?.pivot;
+          const bobOffset = Math.sin(t * 3.8) * 0.16;
+          if (cPivot) {
+            cPivot.updateMatrixWorld(true);
+            _ridePos.set(4 * u, 6.2 * u + bobOffset, 0);
+            cPivot.localToWorld(_ridePos);
+            _rideAhead.set(4 * u, 6.2 * u + bobOffset, 3.2);
+            cPivot.localToWorld(_rideAhead);
+          } else {
+            _ridePos.set(venueEnt.x + 1.0, venueEnt.y + 1.8 + bobOffset, venueEnt.z);
+            _rideAhead.set(venueEnt.x + 1.0, venueEnt.y + 1.8 + bobOffset, venueEnt.z + 3.2);
+          }
+          _rideFwd.subVectors(_rideAhead, _ridePos).normalize();
+          seatWorldX = _ridePos.x;
+          seatWorldY = _ridePos.y;
+          seatWorldZ = _ridePos.z;
+          baseForwardYaw = Math.atan2(-_rideFwd.x, -_rideFwd.z);
+          basePitch = -0.04;
+          targetFov = baseFov + 4;
+          animState = handsUpActive ? "cheer" : "ride";
+        } else {
+          // Food Court J370 outdoor table seating overlooking stall counter
+          const u = getWorldVoxelSize(venueEnt.data?.scaleClass || "medium");
+          _ridePos.set(-4.0 * u, 2.0 * u, 6.2 * u);
+          venueEnt.group.localToWorld(_ridePos);
+          _rideAhead.set(-4.0 * u, 3.8 * u, 1.0 * u);
+          venueEnt.group.localToWorld(_rideAhead);
+          _rideFwd.subVectors(_rideAhead, _ridePos).normalize();
+
+          seatWorldX = _ridePos.x;
+          seatWorldY = _ridePos.y;
+          seatWorldZ = _ridePos.z;
+          baseForwardYaw = Math.atan2(-_rideFwd.x, -_rideFwd.z);
+          basePitch = -0.14;
+          animState = localEmote.timer > 0 ? localEmote.kind : "sit";
+
+          if (diningSteamGroup.visible) {
+            _rideSteamAnchor.set(-4.0 * u, 4.18 * u, 4.55 * u);
+            venueEnt.group.localToWorld(_rideSteamAnchor);
+            diningSteamGroup.position.copy(_rideSteamAnchor);
+            for (let i = 0; i < diningSteamPuffs.length; i++) {
+              const p = diningSteamPuffs[i];
+              const cycle = (t * 0.65 + i * 0.17) % 1;
+              p.position.y = 0.04 + cycle * 0.68;
+              p.position.x = Math.sin(t * 2.1 + i * 1.4) * 0.09;
+              p.position.z = Math.cos(t * 1.8 + i * 1.1) * 0.08;
+              const sc = 0.65 + cycle * 0.9;
+              p.scale.setScalar(sc * (1 - cycle * 0.35));
+            }
+          }
+        }
+
+        const totalYaw = baseForwardYaw + activeVenueActivity.lookYawOffset;
+        const totalPitch = Math.max(
+          FP_MIN_PITCH,
+          Math.min(FP_MAX_PITCH, basePitch + activeVenueActivity.lookPitchOffset),
+        );
+        fp.yaw = fp.goalYaw = totalYaw;
+        fp.pitch = fp.goalPitch = totalPitch;
+        fp.x = seatWorldX;
+        fp.feetY = seatWorldY;
+        fp.z = seatWorldZ;
+        fp.vx = 0;
+        fp.vz = 0;
+        fp.jumpY = 0;
+        fp.jumpVy = 0;
+        fp.horizSpeed = 0;
+
+        if (isChase) {
+          const chaseDist = activeVenueActivity.kind === "dining" ? 2.55 : activeVenueActivity.kind === "carousel" ? 3.2 : 2.95;
+          const chaseLift = activeVenueActivity.kind === "dining" ? 1.52 : 1.72;
+          const lookAtY = seatWorldY + 1.08;
+          const backX = Math.sin(totalYaw) * chaseDist;
+          const backZ = Math.cos(totalYaw) * chaseDist;
+          _rideTarget.set(seatWorldX + backX, seatWorldY + chaseLift - Math.sin(totalPitch) * 0.9, seatWorldZ + backZ);
+          fpCamera.position.lerp(_rideTarget, Math.min(1, dt * 14));
+          fpCamera.lookAt(seatWorldX, lookAtY, seatWorldZ);
+          fp.y = fpCamera.position.y;
+        } else {
+          const eyeLift = activeVenueActivity.kind === "dining" ? 1.16 : 1.24;
+          fp.y = seatWorldY + eyeLift;
+          fpCamera.position.set(seatWorldX, fp.y, seatWorldZ);
+          fpCamera.rotation.set(totalPitch, totalYaw, camRoll);
+        }
+        if (Math.abs(fpCamera.fov - targetFov) > 0.08) {
+          fpCamera.fov += (targetFov - fpCamera.fov) * Math.min(1, dt * 7);
+          fpCamera.updateProjectionMatrix();
+        }
+        fpCamera.updateMatrixWorld();
+
+        sun.intensity = 2.25;
+        hemi.intensity = 1.12;
+        skyDome.visible = true;
+        skyDome.position.set(seatWorldX, 0, seatWorldZ);
+        oceanMesh.position.set(seatWorldX, -0.56, seatWorldZ);
+        grassUniforms.uFocusXZ.value.set(seatWorldX, seatWorldZ);
+        grassUniforms.uHorizonRange.value.set(96, 238);
+        updateTexelSnappedSun(
+          seatWorldX - Math.sin(totalYaw) * 18,
+          seatWorldZ - Math.cos(totalYaw) * 18,
+        );
+        reportFpCameraChange(seatWorldX, seatWorldZ);
+
+        localAvatarRig.root.visible = !ogMode;
+        localAvatarRig.root.position.set(seatWorldX, seatWorldY, seatWorldZ);
+        if (localNameplate) {
+          localNameplate.visible = !ogMode && isChase && Boolean(controlledAccount);
+        }
+        const emoteProg = localEmote.timer > 0 ? 1 - localEmote.timer / Math.max(0.1, localEmote.duration) : 0;
+        localAvatarRig.applyPose({
+          dt,
+          t,
+          yaw: baseForwardYaw,
+          pitch: totalPitch * 0.5,
+          speed: 0,
+          anim: animState,
+          jumpY: 0,
+          waveTimer,
+          emoteKind: localEmote.timer > 0 ? localEmote.kind : "",
+          emoteProgress: emoteProg,
+          thrillHandsUp: handsUpActive,
+          isFirstPerson: !isChase,
+        });
+        emitVenueTelemetry(false);
+      } else if (rPose) {
         if (rPose.deltaYaw) {
           fp.yaw += rPose.deltaYaw;
           fp.goalYaw += rPose.deltaYaw;
@@ -7543,13 +8270,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
               ? "run"
               : horizSpeed > 0.35
                 ? "walk"
-                : waveTimer > 0
-                  ? "wave"
-                  : "idle";
+                : getActiveEmoteName("idle");
 
         localAvatarRig.root.visible = !ogMode;
         localAvatarRig.root.position.set(fp.x, groundY + settleLift + fp.jumpY, fp.z);
         if (localNameplate) localNameplate.visible = false;
+        const walkEmoteProg = localEmote.timer > 0 ? 1 - localEmote.timer / Math.max(0.1, localEmote.duration) : 0;
         localAvatarRig.applyPose({
           dt,
           t,
@@ -7559,6 +8285,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           anim: walkAnim,
           jumpY: fp.jumpY,
           waveTimer,
+          emoteKind: localEmote.timer > 0 ? localEmote.kind : "",
+          emoteProgress: walkEmoteProg,
           isFirstPerson: true,
         });
       }
@@ -7912,12 +8640,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
                 ? "run"
                 : speed3 > 0.35
                   ? "walk"
-                  : waveTimer > 0
-                    ? "wave"
-                    : "idle";
+                  : getActiveEmoteName("idle");
           localAvatarRig.root.visible = !ogMode;
           localAvatarRig.root.position.set(fp.x, avatarGroundY + fp.jumpY, fp.z);
           if (localNameplate) localNameplate.visible = !ogMode;
+          const emoteProg3p = localEmote.timer > 0 ? 1 - localEmote.timer / Math.max(0.1, localEmote.duration) : 0;
           localAvatarRig.applyPose({
             dt,
             t,
@@ -7927,6 +8654,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             anim: anim3p,
             jumpY: fp.jumpY,
             waveTimer,
+            emoteKind: localEmote.timer > 0 ? localEmote.kind : "",
+            emoteProgress: emoteProg3p,
             isFirstPerson: swoopHideHead,
           });
         } else {
@@ -7937,15 +8666,18 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           localAvatarRig.root.visible = !ogMode;
           localAvatarRig.root.position.set(fp.x, avatarGroundY, fp.z);
           if (localNameplate) localNameplate.visible = false;
+          const emoteProgIdle = localEmote.timer > 0 ? 1 - localEmote.timer / Math.max(0.1, localEmote.duration) : 0;
           localAvatarRig.applyPose({
             dt,
             t,
             yaw: fp.yaw,
             pitch: 0,
             speed: 0,
-            anim: waveTimer > 0 ? "wave" : "idle",
+            anim: getActiveEmoteName("idle"),
             jumpY: 0,
             waveTimer,
+            emoteKind: localEmote.timer > 0 ? localEmote.kind : "",
+            emoteProgress: emoteProgIdle,
             isFirstPerson: swoopHideHead,
           });
         }
@@ -8082,8 +8814,20 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     setControlledAccount,
     getControlledAccount: () => controlledAccount,
     focusPlazaAndInfoCenter,
+    focusVenueById,
+    triggerVenueExperience,
+    startVenueActivity,
+    exitVenueActivity,
+    toggleVenueCameraView,
+    consumeVenueBite,
+    triggerCoasterHandsUp,
+    getVenueActivityState,
     triggerLocalWave,
     triggerLocalJump,
+    triggerLocalDance,
+    triggerLocalFlip,
+    triggerLocalPowerUp,
+    triggerLocalCheer,
     getLocalMultiplayerPose,
     syncMultiplayerWelcome,
     upsertRemotePlayer,
