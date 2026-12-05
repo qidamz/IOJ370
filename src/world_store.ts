@@ -72,6 +72,7 @@ import {
 } from "./town_planner";
 import type {
   BuildQueueJobInfo,
+  IslandVenueId,
   ManagerAnnouncement,
   ManagerResumeSummary,
   SmtAccountProfile,
@@ -80,6 +81,7 @@ import type {
   TopSmtPerformer,
   TrafficIncidentReason,
   TrafficIncidentRecord,
+  VenuePurchaseRecord,
   WorldCreation,
   WorldPath,
   WorldProp,
@@ -104,6 +106,121 @@ import { buildCompanionVehicleBlueprint } from "./world_landmarks_v16";
 
 const MAX_CONCURRENT_SCULPTS = 3;
 const MAX_QUEUE_DEPTH = 40;
+const MIN_FURNIPRO_FOR_VENUES = 5;
+
+export interface IslandVenueCatalogItem {
+  id: string;
+  venueId: IslandVenueId;
+  name: string;
+  category: "makanan" | "minuman" | "wahana";
+  price: number;
+  desc: string;
+}
+
+export const ISLAND_VENUE_CATALOG: Record<IslandVenueId, IslandVenueCatalogItem[]> = {
+  "food-court-j370": [
+    {
+      id: "nasi-goreng-j370",
+      venueId: "food-court-j370",
+      name: "Nasi Goreng Spesial J370",
+      category: "makanan",
+      price: 350_000,
+      desc: "Nasi goreng hangat khas Food Court J370 dengan telur & sate ayam.",
+    },
+    {
+      id: "ramen-ayam-j370",
+      venueId: "food-court-j370",
+      name: "Ramen Katsu Hangat",
+      category: "makanan",
+      price: 450_000,
+      desc: "Mie kuah kaldu gurih dengan chicken katsu renyah.",
+    },
+    {
+      id: "burger-grill-j370",
+      venueId: "food-court-j370",
+      name: "Double Grill Burger",
+      category: "makanan",
+      price: 400_000,
+      desc: "Roti brioche panggang dengan double patty keju leleh.",
+    },
+    {
+      id: "rice-bowl-j370",
+      venueId: "food-court-j370",
+      name: "Beef Teriyaki Bowl",
+      category: "makanan",
+      price: 500_000,
+      desc: "Daging panggang saus teriyaki manis gurih & wijen.",
+    },
+    {
+      id: "es-kopi-gula-aren",
+      venueId: "food-court-j370",
+      name: "Es Kopi Susu Gula Aren",
+      category: "minuman",
+      price: 250_000,
+      desc: "Kopi espresso segar dengan susu creamy & gula aren.",
+    },
+    {
+      id: "matcha-latte-j370",
+      venueId: "food-court-j370",
+      name: "Matcha Creamy Latte",
+      category: "minuman",
+      price: 300_000,
+      desc: "Teh hijau matcha premium dingin menyegarkan.",
+    },
+    {
+      id: "boba-brown-sugar",
+      venueId: "food-court-j370",
+      name: "Boba Brown Sugar Milk",
+      category: "minuman",
+      price: 320_000,
+      desc: "Susu segar dengan mutiara boba karamel lembut.",
+    },
+    {
+      id: "mojito-jeruk-mint",
+      venueId: "food-court-j370",
+      name: "Mojito Jeruk Mint Segar",
+      category: "minuman",
+      price: 250_000,
+      desc: "Soda dingin perasan jeruk nipis & daun mint.",
+    },
+  ],
+  "kuda-putar-j370": [
+    {
+      id: "kuda-putar-reguler",
+      venueId: "kuda-putar-j370",
+      name: "Tiket Kuda Putar (1 Sesi)",
+      category: "wahana",
+      price: 500_000,
+      desc: "Naik wahana Kuda Putar klasik di Taman Tengah J370.",
+    },
+    {
+      id: "kuda-putar-vip",
+      venueId: "kuda-putar-j370",
+      name: "Tiket Kuda Putar Express + Lampu",
+      category: "wahana",
+      price: 1_000_000,
+      desc: "Putaran ekstra cepat & atraksi lampu karnaval J370.",
+    },
+  ],
+  "roller-coaster-j370": [
+    {
+      id: "coaster-reguler",
+      venueId: "roller-coaster-j370",
+      name: "Tiket Roller Coaster (1 Putaran)",
+      category: "wahana",
+      price: 1_000_000,
+      desc: "Meluncur cepat di lintasan puncak Roller Coaster J370.",
+    },
+    {
+      id: "coaster-turbo",
+      venueId: "roller-coaster-j370",
+      name: "Tiket Roller Coaster Turbo VIP",
+      category: "wahana",
+      price: 2_000_000,
+      desc: "Kecepatan turbo penuh & selebrasi kembang api stasiun.",
+    },
+  ],
+};
 
 export interface WorldCreationAuditEntry {
   id: string;
@@ -249,6 +366,7 @@ interface PersistedWorldFile {
   avatarOverrides?: Record<string, SmtAvatarAppearance>;
   announcement?: ManagerAnnouncement | null;
   claimedManagerHash?: string | null;
+  venuePurchasesByNik?: Record<string, VenuePurchaseRecord[]>;
 }
 
 function distToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
@@ -306,9 +424,11 @@ export class WorldStore {
   private avatarOverrides: Record<string, SmtAvatarAppearance> = {};
   private announcement: ManagerAnnouncement | null = null;
   private claimedManagerHash: string | null = null;
+  private venuePurchasesByNik: Record<string, VenuePurchaseRecord[]> = {};
   private authAccountsByNik = new Map<string, SmtAuthAccountEntry>();
   private gasManagerConfigured = false;
   private lastGasSyncAt = 0;
+  private hasSyncedOnce = false;
   private gasSyncPromise: Promise<void> | null = null;
 
   constructor(opts: {
@@ -324,6 +444,9 @@ export class WorldStore {
       path.join(os.tmpdir(), "island-j370-smt-v2.json");
 
     this.initFromSeedAndDisk();
+    queueMicrotask(() => {
+      void this.syncFromAppsScriptIfNeeded(true).catch(() => {});
+    });
   }
 
   private get env(): AppEnv {
@@ -411,6 +534,37 @@ export class WorldStore {
         if (typeof parsed?.claimedManagerHash === "string" && parsed.claimedManagerHash.startsWith("scrypt$")) {
           this.claimedManagerHash = parsed.claimedManagerHash;
         }
+        if (parsed?.venuePurchasesByNik && typeof parsed.venuePurchasesByNik === "object") {
+          for (const [nikKey, rawList] of Object.entries(parsed.venuePurchasesByNik)) {
+            if (!Array.isArray(rawList)) continue;
+            const cleanKey = sanitizePlainText(nikKey, 24, true);
+            if (!cleanKey) continue;
+            const cleaned: VenuePurchaseRecord[] = [];
+            for (const rec of rawList.slice(0, 50)) {
+              if (!rec || typeof rec !== "object") continue;
+              const vId = rec.venueId as IslandVenueId;
+              if (!(vId in ISLAND_VENUE_CATALOG)) continue;
+              const price = Number(rec.price);
+              if (!Number.isFinite(price) || price < 0) continue;
+              cleaned.push({
+                id: sanitizePlainText(rec.id, 48, true) || `vp-${Date.now()}`,
+                venueId: vId,
+                itemId: sanitizePlainText(rec.itemId, 48, true) || "item",
+                itemName: sanitizePlainText(rec.itemName, 64, true) || "Item J370",
+                category:
+                  rec.category === "makanan" || rec.category === "minuman" ? rec.category : "wahana",
+                price: Math.round(price),
+                purchasedAt:
+                  typeof rec.purchasedAt === "number" && Number.isFinite(rec.purchasedAt)
+                    ? rec.purchasedAt
+                    : Date.now(),
+              });
+            }
+            if (cleaned.length > 0) {
+              this.venuePurchasesByNik[cleanKey] = cleaned;
+            }
+          }
+        }
       }
     } catch {
       // Ignore corrupt/absent local cache file
@@ -483,6 +637,7 @@ export class WorldStore {
         avatarOverrides: this.avatarOverrides,
         announcement: this.announcement,
         claimedManagerHash: this.claimedManagerHash,
+        venuePurchasesByNik: this.venuePurchasesByNik,
       };
       const dir = path.dirname(this.persistPath);
       await fsPromises.mkdir(dir, { recursive: true });
@@ -534,6 +689,11 @@ export class WorldStore {
     const smtBuildingCount =
       this.creations.filter((c) => Boolean(c.smtAccount)).length || this.villagers.length;
 
+    const venueSpentByNik: Record<string, number> = {};
+    for (const [nikKey, list] of Object.entries(this.venuePurchasesByNik)) {
+      venueSpentByNik[nikKey] = list.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+    }
+
     return {
       version: this.version,
       islandTitle: this.islandTitle,
@@ -553,6 +713,8 @@ export class WorldStore {
       announcement: this.announcement,
       managerSetupRequired: !this.hasManagerConfigured(),
       smtLoginNames: this.buildSmtLoginNamesList(),
+      venueSpentByNik,
+      venuePurchasesByNik: this.venuePurchasesByNik,
       contributorCount: this.villagers.length,
       contributionCount: smtBuildingCount,
       lastWeaveNote: this.lastWeaveNote,
@@ -2203,8 +2365,25 @@ export class WorldStore {
   public async syncFromAppsScriptIfNeeded(force = false): Promise<void> {
     const appsScriptUrl = this.env.APPS_SCRIPT_URL;
     const now = Date.now();
-    if (!force && now - this.lastGasSyncAt < 15_000) return;
-    if (this.gasSyncPromise) return this.gasSyncPromise;
+    if (!force && now - this.lastGasSyncAt < 45_000) return;
+
+    if (!force && this.hasSyncedOnce) {
+      if (!this.gasSyncPromise) {
+        void this.syncFromAppsScriptIfNeeded(true).catch(() => {});
+      }
+      return;
+    }
+
+    if (this.gasSyncPromise) {
+      if (!force) {
+        await Promise.race([
+          this.gasSyncPromise,
+          new Promise<void>((resolve) => setTimeout(resolve, 4_500)),
+        ]);
+        return;
+      }
+      return this.gasSyncPromise;
+    }
 
     this.gasSyncPromise = (async () => {
       try {
@@ -2213,6 +2392,7 @@ export class WorldStore {
           .map((v) => v.smtAccount)
           .filter((a): a is SmtAccountProfile => Boolean(a));
         const remote = await fetchLiveSmtFromAppsScript(appsScriptUrl, seedAccounts);
+        this.hasSyncedOnce = true;
         if (!remote) return;
         let changed = false;
         if (remote.islandName && remote.islandName !== this.islandTitle) {
@@ -2795,6 +2975,118 @@ export class WorldStore {
       ok: true,
       villager,
       avatar: applied,
+      world: snapshot,
+    };
+  }
+
+  public purchaseVenueItem(input: {
+    nik: string;
+    role: "smt" | "manager";
+    buyerName: string;
+    venueId: string;
+    itemId: string;
+  }):
+    | {
+        ok: true;
+        status: 200;
+        purchase: VenuePurchaseRecord;
+        salesTotal: number;
+        totalSpent: number;
+        remainingBalance: number;
+        world: WorldStateSnapshot;
+      }
+    | { ok: false; status: 400 | 403 | 404; error: string } {
+    const vId = input.venueId as IslandVenueId;
+    const catalog = ISLAND_VENUE_CATALOG[vId];
+    if (!catalog) {
+      return { ok: false, status: 404, error: "Wahana atau kedai tidak ditemukan." };
+    }
+    const item = catalog.find((it) => it.id === input.itemId);
+    if (!item) {
+      return { ok: false, status: 404, error: "Menu atau tiket tidak ditemukan." };
+    }
+
+    const cleanRole = input.role === "manager" ? "manager" : "smt";
+    let accountKey = "MANAGER";
+    let salesTotal = 0;
+    let totalSpentBefore = 0;
+
+    if (cleanRole === "smt") {
+      const cleanNik = String(input.nik || "").replace(/[^0-9]/g, "").trim();
+      const villager = this.villagers.find((v) => v.smtAccount?.nik === cleanNik) ?? null;
+      const acct = villager?.smtAccount ?? null;
+      if (!acct) {
+        return { ok: false, status: 404, error: "Akun SMT tidak ditemukan pada data J370." };
+      }
+
+      const furniproCount = Number(acct.furnipro ?? 0);
+      if (furniproCount < MIN_FURNIPRO_FOR_VENUES) {
+        return {
+          ok: false,
+          status: 403,
+          error: `Syarat belum terpenuhi: Furnipro Anda saat ini ${furniproCount} (minimal ${MIN_FURNIPRO_FOR_VENUES}) untuk jajan di Food Court atau naik wahana.`,
+        };
+      }
+
+      salesTotal =
+        acct.totalWeeklySales > 0
+          ? acct.totalWeeklySales
+          : Math.max(0, Number(acct.furniture || 0) + Number(acct.accessoris || 0));
+      accountKey = cleanNik;
+      const prevList = this.venuePurchasesByNik[accountKey] ?? [];
+      totalSpentBefore = prevList.reduce((sum, r) => sum + (Number(r.price) || 0), 0);
+      const remaining = Math.max(0, salesTotal - totalSpentBefore);
+
+      if (remaining < item.price) {
+        const rp = new Intl.NumberFormat("id-ID");
+        return {
+          ok: false,
+          status: 400,
+          error: `Saldo Koin Sales Anda tidak cukup (Sisa Rp ${rp.format(remaining)}, harga Rp ${rp.format(item.price)}).`,
+        };
+      }
+    } else {
+      const prevList = this.venuePurchasesByNik[accountKey] ?? [];
+      totalSpentBefore = prevList.reduce((sum, r) => sum + (Number(r.price) || 0), 0);
+    }
+
+    const paidPrice = cleanRole === "manager" ? 0 : item.price;
+    const record: VenuePurchaseRecord = {
+      id: `vp-${Date.now().toString(36)}-${nodeCrypto.randomUUID().slice(0, 5)}`,
+      venueId: vId,
+      itemId: item.id,
+      itemName: item.name,
+      category: item.category,
+      price: paidPrice,
+      purchasedAt: Date.now(),
+    };
+
+    const existingList = this.venuePurchasesByNik[accountKey] ?? [];
+    const nextList = [record, ...existingList].slice(0, 50);
+    this.venuePurchasesByNik[accountKey] = nextList;
+
+    const totalSpent = totalSpentBefore + paidPrice;
+    const remainingBalance = cleanRole === "manager" ? 0 : Math.max(0, salesTotal - totalSpent);
+
+    this.version += 1;
+    const actor = sanitizePlainText(input.buyerName, 32, true) || accountKey;
+    this.lastWeaveNote = `${ISLAND_LOGO_TITLE} · ${actor} mencoba ${item.name}!`;
+    this.schedulePersist();
+
+    const snapshot: WorldStateSnapshot = { ...this.readBaseWorld(), myCreationId: null };
+    this.onBroadcast({
+      type: "world_updated",
+      note: this.lastWeaveNote,
+      world: snapshot,
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      purchase: record,
+      salesTotal,
+      totalSpent,
+      remainingBalance,
       world: snapshot,
     };
   }

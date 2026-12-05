@@ -420,6 +420,18 @@ export interface ManagerAnnouncement {
   updatedAt: number;
 }
 
+export type IslandVenueId = "food-court-j370" | "kuda-putar-j370" | "roller-coaster-j370";
+
+export interface VenuePurchaseRecord {
+  id: string;
+  venueId: IslandVenueId;
+  itemId: string;
+  itemName: string;
+  category: "makanan" | "minuman" | "wahana";
+  price: number;
+  purchasedAt: number;
+}
+
 export interface WorldStateSnapshot {
   version: number;
   islandTitle?: string;
@@ -439,6 +451,8 @@ export interface WorldStateSnapshot {
   announcement?: ManagerAnnouncement | null;
   managerSetupRequired?: boolean;
   smtLoginNames?: string[];
+  venueSpentByNik?: Record<string, number>;
+  venuePurchasesByNik?: Record<string, VenuePurchaseRecord[]>;
   contributorCount: number;
   contributionCount?: number;
   myCreationId: string | null;

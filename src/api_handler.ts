@@ -401,6 +401,54 @@ export async function handleApiRequest(
       });
     }
 
+    if (url.pathname === "/api/venue/purchase") {
+      if (request.method !== "POST") {
+        return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+      }
+      const csrfErr = verifyMutationSecurity(request);
+      if (csrfErr) {
+        return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+      }
+      const bearer = extractBearerToken(request);
+      const session = verifySmtAuthToken(bearer, env);
+      if (!session) {
+        return jsonResponse(
+          request,
+          { ok: false, error: "Sesi login tidak valid atau telah berakhir. Silakan masuk ulang." },
+          401,
+        );
+      }
+      const parsedBody = await readBoundedJsonBody(request, 2_048);
+      if (!parsedBody.ok) {
+        return jsonResponse(request, { ok: false, error: parsedBody.error }, parsedBody.status);
+      }
+      const venueId = sanitizePlainText(parsedBody.data.venueId, 48, true);
+      const itemId = sanitizePlainText(parsedBody.data.itemId, 48, true);
+      if (!venueId || !itemId) {
+        return jsonResponse(request, { ok: false, error: "Pilih kedai/wahana dan item terlebih dahulu." }, 400);
+      }
+
+      await worldStore.syncFromAppsScriptIfNeeded(false);
+      const purchaseRes = worldStore.purchaseVenueItem({
+        nik: session.nik,
+        role: session.role,
+        buyerName: session.name,
+        venueId,
+        itemId,
+      });
+      if (!purchaseRes.ok) {
+        return jsonResponse(request, { ok: false, error: purchaseRes.error }, purchaseRes.status);
+      }
+      return jsonResponse(request, {
+        ok: true,
+        purchase: purchaseRes.purchase,
+        salesTotal: purchaseRes.salesTotal,
+        totalSpent: purchaseRes.totalSpent,
+        remainingBalance: purchaseRes.remainingBalance,
+        world: purchaseRes.world,
+      });
+    }
+
     if (url.pathname === "/api/job") {
       if (request.method !== "GET") {
         return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
