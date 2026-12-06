@@ -142,6 +142,17 @@
 
       <button
         type="button"
+        id="mgr-resume-btn"
+        class="cam-recenter-btn cam-resume-btn"
+        aria-label="Buka Resume Manager"
+        title="Lihat Resume Store, STD, Weekly &amp; Mix 80/20"
+        hidden
+      >
+        <span>Resume MGR</span>
+      </button>
+
+      <button
+        type="button"
         id="avatar-btn"
         class="cam-recenter-btn cam-avatar-btn"
         aria-label="Ubah karakter"
@@ -263,6 +274,7 @@
       <div id="holo-view-sales">
         <div class="holo-section-label">DATA API_MASTER &amp; TARGET UTAMA</div>
         <div class="holo-kpi-grid" id="holo-kpi-grid"></div>
+        <div id="holo-main-targets" class="holo-main-targets" hidden></div>
 
         <div class="holo-weekly-head">
           <span class="holo-section-label">PENCAPAIAN SALES PER MINGGU (W1–W6)</span>
@@ -316,6 +328,19 @@
       </button>
     </div>
 
+    <!-- Player Emote & MGR Info Action Bar -->
+    <div id="player-action-bar" class="player-action-bar" role="toolbar" aria-label="Aksi Karakter &amp; Info MGR" hidden>
+      <button type="button" id="action-wave-btn" class="player-action-btn" title="Lambaikan tangan">
+        <span>Lambai</span>
+      </button>
+      <button type="button" id="action-jump-btn" class="player-action-btn" title="Loncat di area pulau">
+        <span>Loncat</span>
+      </button>
+      <button type="button" id="action-download-info-btn" class="player-action-btn is-accent" title="Unduh Informasi &amp; Resume dari Manager">
+        <span>Download Info MGR</span>
+      </button>
+    </div>
+
     <!-- Pre-World Auth Gate (Login Akun SMT / Manager + Pilih Karakter sebelum masuk Island) -->
     <div id="auth-gate-overlay" class="auth-gate-overlay" role="dialog" aria-modal="true" aria-label="Masuk ke ISLAND OF J370">
       <div class="auth-gate-card">
@@ -323,7 +348,7 @@
           <div class="auth-gate-eyebrow">ISLAND OF J370 · GERBANG MASUK</div>
           <h1 class="auth-gate-title">Masuk Akun J370</h1>
           <p class="auth-gate-sub">
-            Login dengan akun masing-masing lalu pilih karakter Anda untuk bergerak bebas di Island of J370.
+            Akun SMT menggunakan <strong>NAMA SMT</strong> (kolom B sheet <code>DATA AKUN</code>) &amp; <strong>NIK</strong> (kolom A). Pilih karakter sebelum masuk Island of J370.
           </p>
         </div>
 
@@ -446,6 +471,8 @@
             </button>
           </div>
         </div>
+
+
       </div>
     </div>
 
@@ -478,10 +505,22 @@
           </div>
 
           <div class="info-ann-quick-row">
+            <button type="button" id="info-download-btn" class="cb-btn cb-btn-secondary info-plaza-btn">
+              Download Info MGR
+            </button>
             <button type="button" id="info-goto-plaza-btn" class="cb-btn cb-btn-secondary info-plaza-btn">
               Arahkan ke Area Tengah
             </button>
           </div>
+        </section>
+
+        <!-- 3 Foto SMT dengan Pencapaian Tertinggi -->
+        <section id="info-top3-section" class="info-top3-section" aria-label="Top 3 SMT Pencapaian Tertinggi">
+          <div class="info-section-head">
+            <span class="info-section-label">TOP 3 SMT PENCAPAIAN TERTINGGI</span>
+            <span class="info-top3-badge">RANK #1 – #3</span>
+          </div>
+          <div id="info-top3-list" class="info-top3-grid"></div>
         </section>
 
         <!-- 3 Tombol Link Aplikasi J370 -->
@@ -521,6 +560,24 @@
               <span class="info-app-arrow" aria-hidden="true">↗</span>
             </a>
           </div>
+        </section>
+
+        <!-- Download Full Source Bundle (GAS Code.gs + GitHub + Vercel) -->
+        <section class="info-bundle-section" aria-label="Download Script Deploy GAS dan GitHub">
+          <div class="info-section-head">
+            <span class="info-section-label">DEPLOY SCRIPT (GAS · GITHUB · VERCEL)</span>
+          </div>
+          <p class="info-bundle-desc">
+            Unduh seluruh source code siap pakai (<code>gas/Code.gs</code>, <code>index.html</code>, folder <code>src/</code>, <code>client/</code>, <code>api/</code>, <code>public/</code>, dan <code>vercel.json</code>) dalam satu arsip <code>.zip</code>.
+          </p>
+          <a
+            id="info-download-bundle-btn"
+            class="cb-btn cb-btn-primary info-bundle-btn"
+            href="/api/download-bundle"
+            download="island-j370-gas-github-vercel.zip"
+          >
+            Download Semua Script (.zip) — GAS &amp; GitHub
+          </a>
         </section>
 
         <!-- Panel Khusus Manager: Tambah / Update / Hapus Pengumuman -->
@@ -567,6 +624,14 @@
               </button>
             </div>
           </form>
+        </section>
+
+        <!-- Resume Akun Manager -->
+        <section id="info-mgr-resume-section" class="info-mgr-resume-section" aria-label="Resume Pencapaian Akun Manager" hidden>
+          <div class="info-section-head">
+            <span class="info-section-label">RESUME AKUN MANAGER (STORE · STD · WEEKLY · 80/20)</span>
+          </div>
+          <div id="info-mgr-resume-body" class="info-mgr-resume-body"></div>
         </section>
       </div>
     </dialog>
@@ -628,10 +693,10 @@
 
     <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Kustomisasi karakter"></dialog>
 
-        <script>
+    <script>
       window.__ISLAND_J370_CONFIG__ = {
-        appsScriptUrl:
-          "https://script.google.com/macros/s/AKfycbwQq-gfseaXmeOeudaq6xeTbx31Uf9Bv3UuANQW6p3aa_S4cl0aoM3vb4m6TRt_wQtuYA/exec",
+        SPREADSHEET_ID: "1IYmMuAvt0JItSuyYkU1gHkAqxPUvssrznUNp06JBg38",
+        APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbwQq-gfseaXmeOeudaq6xeTbx31Uf9Bv3UuANQW6p3aa_S4cl0aoM3vb4m6TRt_wQtuYA/exec"
       };
     </script>
     <script type="module" src="/client/app.js"></script>
