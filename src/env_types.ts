@@ -26,16 +26,13 @@ function sanitizeSecretApiKey(raw?: string | null): string {
   return trimmed;
 }
 
-const DEFAULT_J370_APPS_SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycbwQq-gfseaXmeOeudaq6xeTbx31Uf9Bv3UuANQW6p3aa_S4cl0aoM3vb4m6TRt_wQtuYA/exec";
-
 export function resolveRuntimeEnv(): AppEnv {
   const resolvedApiKey = sanitizeSecretApiKey(process.env.GEMINI_API_KEY);
 
   return {
     GEMINI_API_KEY: resolvedApiKey || undefined,
     CREATOR_HMAC_SECRET: process.env.CREATOR_HMAC_SECRET?.trim() || undefined,
-    APPS_SCRIPT_URL: process.env.APPS_SCRIPT_URL?.trim() || DEFAULT_J370_APPS_SCRIPT_URL,
+    APPS_SCRIPT_URL: process.env.APPS_SCRIPT_URL?.trim() || undefined,
     MANAGER_USERNAME: process.env.MANAGER_USERNAME?.trim() || undefined,
     MANAGER_PASSCODE: process.env.MANAGER_PASSCODE?.trim() || undefined,
     HYDROGEN_MODEL: process.env.HYDROGEN_MODEL?.trim() || "hydrogen-l",

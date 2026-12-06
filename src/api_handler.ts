@@ -14,7 +14,6 @@ import {
   verifyMutationSecurity,
   verifySmtAuthToken,
 } from "./security";
-import { buildProjectDeployZip } from "./project_bundle";
 import { loadSmtDashboardData } from "./smt_data";
 import type { TrafficIncidentReason } from "./types";
 import type { WorldStore } from "./world_store";
@@ -160,36 +159,12 @@ export async function handleApiRequest(
             avatar: v.avatar,
           })),
           deptTargets: snap.smtTargets ?? smt.deptTargets,
-          smtMainTargets: snap.smtMainTargets ?? smt.smtMainTargets,
-          weeklyTargets: snap.weeklyTargets ?? smt.weeklyTargets,
-          topPerformers: snap.topPerformers ?? smt.topPerformers,
-          managerResume: snap.managerResume ?? smt.managerResume,
           furniproTarget: snap.furniproTarget ?? smt.furniproTarget,
           commserTarget: snap.commserTarget ?? smt.commserTarget,
         },
         200,
         { "cache-control": "no-store" },
       );
-    }
-
-    if (url.pathname === "/api/download-bundle") {
-      if (request.method !== "GET") {
-        return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
-      }
-      const zipBuffer = buildProjectDeployZip();
-      const isHttps =
-        new URL(request.url).protocol === "https:" ||
-        request.headers.get("x-forwarded-proto") === "https";
-      return new Response(new Uint8Array(zipBuffer), {
-        status: 200,
-        headers: {
-          "content-type": "application/zip",
-          "content-disposition": 'attachment; filename="island-j370-gas-github-vercel.zip"',
-          "content-length": String(zipBuffer.byteLength),
-          "cache-control": "no-store",
-          ...buildSecurityHeaders(isHttps),
-        },
-      });
     }
 
     if (url.pathname === "/api/smt/login") {
@@ -215,18 +190,20 @@ export async function handleApiRequest(
       const username = typeof parsedBody.data.username === "string" ? parsedBody.data.username : "";
       const password = typeof parsedBody.data.password === "string" ? parsedBody.data.password : "";
 
-      const authRes = await worldStore.authenticateSmtUser(username, password);
+      const authRes = worldStore.authenticateSmtUser(username, password);
       if (!authRes.ok) {
         return jsonResponse(request, { ok: false, error: authRes.error }, 401);
       }
 
+      const acct = authRes.villager.smtAccount!;
+      const token = signSmtAuthToken(acct.nik, acct.name, env, "smt");
       return jsonResponse(request, {
         ok: true,
         role: "smt",
-        token: signSmtAuthToken(authRes.nik, authRes.name, env, "smt"),
-        nik: authRes.nik,
-        name: authRes.name,
-        villagerId: authRes.villager?.id ?? null,
+        token,
+        nik: acct.nik,
+        name: acct.name,
+        villagerId: authRes.villager.id,
         avatar: authRes.avatar,
       });
     }
@@ -395,57 +372,9 @@ export async function handleApiRequest(
       return jsonResponse(request, {
         ok: true,
         nik: session.nik,
-        villagerId: updated.villager?.id ?? null,
+        villagerId: updated.villager.id,
         avatar: updated.avatar,
         world: updated.world,
-      });
-    }
-
-    if (url.pathname === "/api/venue/purchase") {
-      if (request.method !== "POST") {
-        return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
-      }
-      const csrfErr = verifyMutationSecurity(request);
-      if (csrfErr) {
-        return jsonResponse(request, { ok: false, error: csrfErr }, 403);
-      }
-      const bearer = extractBearerToken(request);
-      const session = verifySmtAuthToken(bearer, env);
-      if (!session) {
-        return jsonResponse(
-          request,
-          { ok: false, error: "Sesi login tidak valid atau telah berakhir. Silakan masuk ulang." },
-          401,
-        );
-      }
-      const parsedBody = await readBoundedJsonBody(request, 2_048);
-      if (!parsedBody.ok) {
-        return jsonResponse(request, { ok: false, error: parsedBody.error }, parsedBody.status);
-      }
-      const venueId = sanitizePlainText(parsedBody.data.venueId, 48, true);
-      const itemId = sanitizePlainText(parsedBody.data.itemId, 48, true);
-      if (!venueId || !itemId) {
-        return jsonResponse(request, { ok: false, error: "Pilih kedai/wahana dan item terlebih dahulu." }, 400);
-      }
-
-      await worldStore.syncFromAppsScriptIfNeeded(false);
-      const purchaseRes = worldStore.purchaseVenueItem({
-        nik: session.nik,
-        role: session.role,
-        buyerName: session.name,
-        venueId,
-        itemId,
-      });
-      if (!purchaseRes.ok) {
-        return jsonResponse(request, { ok: false, error: purchaseRes.error }, purchaseRes.status);
-      }
-      return jsonResponse(request, {
-        ok: true,
-        purchase: purchaseRes.purchase,
-        salesTotal: purchaseRes.salesTotal,
-        totalSpent: purchaseRes.totalSpent,
-        remainingBalance: purchaseRes.remainingBalance,
-        world: purchaseRes.world,
       });
     }
 

@@ -3,7 +3,6 @@ import type {
   SmtAccountProfile,
   SmtAvatarAppearance,
   VoxelBlueprint,
-  VoxelPart,
   WorldCreation,
   WorldPath,
   WorldProp,
@@ -289,204 +288,6 @@ function buildPusatInformasiBlueprint(): VoxelBlueprint {
   );
 }
 
-function buildFoodCourtBlueprint(): VoxelBlueprint {
-  const displayTitle = "Food Court J370";
-  const palette: Record<string, string> = {
-    plinth: "#e5ded1",
-    stepStone: "#ccc4b4",
-    wall: "#fbf7ef",
-    wood: "#b57c47",
-    woodLight: "#deb07c",
-    brick: "#c76846",
-    crimson: "#d94e43",
-    terracotta: "#b8583c",
-    teal: "#2aa79b",
-    navy: "#27446e",
-    cyan: "#5ce6db",
-    amber: "#ffb642",
-    gold: "#f4c44e",
-    white: "#ffffff",
-    leaf: "#58ad52",
-  };
-
-  const ops: VoxelBlueprint["ops"] = [
-    // Terrace plinth & front walkway pad
-    { op: "box", x0: -7, y0: 0, z0: -5, x1: 7, y1: 1, z1: 5, color: "plinth" },
-    { op: "box", x0: -5, y0: 0, z0: 5, x1: 5, y1: 0, z1: 7, color: "stepStone" },
-    // Left Stall: Kedai Makanan Hangat
-    { op: "hollowBox", x0: -6, y0: 2, z0: -4, x1: -1, y1: 7, z1: 1, wall: 1, color: "wall", trim: "wood" },
-    { op: "box", x0: -5, y0: 2, z0: 1, x1: -2, y1: 3, z1: 2, color: "brick" },
-    { op: "box", x0: -5, y0: 4, z0: 0, x1: -2, y1: 4, z1: 1, color: "amber", emit: 0.9 },
-    { op: "box", x0: -7, y0: 7, z0: 1, x1: -1, y1: 8, z1: 3, color: "crimson" },
-    { op: "box", x0: -7, y0: 8, z0: -5, x1: -1, y1: 9, z1: 1, color: "terracotta" },
-    // Right Stall: Kedai Minuman Segar
-    { op: "hollowBox", x0: 1, y0: 2, z0: -4, x1: 6, y1: 7, z1: 1, wall: 1, color: "wall", trim: "teal" },
-    { op: "box", x0: 2, y0: 2, z0: 1, x1: 5, y1: 3, z1: 2, color: "woodLight" },
-    { op: "box", x0: 2, y0: 4, z0: 0, x1: 5, y1: 5, z1: 1, color: "cyan", emit: 1.0 },
-    { op: "box", x0: 1, y0: 7, z0: 1, x1: 7, y1: 8, z1: 3, color: "teal" },
-    { op: "box", x0: 1, y0: 8, z0: -5, x1: 7, y1: 9, z1: 1, color: "navy" },
-    // Center food court marquee banner & seating tables in front
-    { op: "box", x0: -1, y0: 6, z0: -1, x1: 1, y1: 7, z1: 0, color: "gold", emit: 0.7 },
-    { op: "box", x0: -5, y0: 2, z0: 4, x1: -3, y1: 3, z1: 5, color: "wood" },
-    { op: "box", x0: 3, y0: 2, z0: 4, x1: 5, y1: 3, z1: 5, color: "wood" },
-    { op: "box", x0: -7, y0: 2, z0: 3, x1: -6, y1: 3, z1: 4, color: "leaf", mirrorX: true },
-  ];
-
-  const parts: VoxelPart[] = [
-    {
-      name: "food_court_beacon",
-      kind: "bob",
-      speed: 2.1,
-      amp: 0.35,
-      pivot: [0, 12, 0],
-      ops: [
-        { op: "box", x0: -1, y0: 11, z0: -1, x1: 1, y1: 13, z1: 1, color: "gold", emit: 1.0 },
-      ],
-    },
-  ];
-
-  return normalizeAndGroundBlueprint(
-    {
-      name: displayTitle,
-      description: "Food Court J370 · Pedagang Makanan & Minuman (Minimal Furnipro 5 · Bayar pakai Koin Sales)",
-      category: "building",
-      scaleClass: "medium",
-      palette,
-      ops,
-      parts,
-    },
-    displayTitle,
-  );
-}
-
-function buildKudaPutarBlueprint(): VoxelBlueprint {
-  const displayTitle = "Kuda Putar J370";
-  const palette: Record<string, string> = {
-    plinth: "#ebe4d6",
-    gold: "#f4c44e",
-    brass: "#d9a74a",
-    crimson: "#df5246",
-    cream: "#fcf8ee",
-    pink: "#ec8db0",
-    sky: "#6fb7f0",
-    amber: "#ffb642",
-    mint: "#5ce6db",
-    white: "#ffffff",
-  };
-
-  const ops: VoxelBlueprint["ops"] = [
-    // Stepped round carousel deck
-    { op: "cylinder", axis: "y", cx: 0, cz: 0, y0: 0, y1: 1, radius: 7, color: "plinth" },
-    { op: "cylinder", axis: "y", cx: 0, cz: 0, y0: 2, y1: 2, radius: 6, color: "gold" },
-    // Central brass support column
-    { op: "cylinder", axis: "y", cx: 0, cz: 0, y0: 3, y1: 13, radius: 1, color: "brass" },
-    // Illuminated canopy rim & striped carousel roof
-    { op: "ring", axis: "y", cx: 0, cz: 0, y0: 13, y1: 13, outerR: 7, innerR: 6, color: "gold", emit: 0.95 },
-    { op: "cone", cx: 0, cz: 0, y0: 14, y1: 18, rBottom: 7, rTop: 1, color: "crimson" },
-    { op: "box", x0: -1, y0: 19, z0: -1, x1: 1, y1: 20, z1: 1, color: "gold", emit: 1.1 },
-  ];
-
-  const parts: VoxelPart[] = [
-    {
-      name: "carousel_horses_ring",
-      kind: "spinY",
-      speed: 0.95,
-      pivot: [0, 7, 0],
-      ops: [
-        // Horse +X (pink)
-        { op: "box", x0: 4, y0: 4, z0: 0, x1: 4, y1: 12, z1: 0, color: "brass" },
-        { op: "box", x0: 4, y0: 5, z0: -1, x1: 4, y1: 6, z1: 1, color: "pink" },
-        { op: "box", x0: 4, y0: 7, z0: 1, x1: 4, y1: 8, z1: 2, color: "white" },
-        // Horse -X (sky)
-        { op: "box", x0: -4, y0: 4, z0: 0, x1: -4, y1: 12, z1: 0, color: "brass" },
-        { op: "box", x0: -4, y0: 6, z0: -1, x1: -4, y1: 7, z1: 1, color: "sky" },
-        { op: "box", x0: -4, y0: 8, z0: -2, x1: -4, y1: 9, z1: -1, color: "white" },
-        // Horse +Z (amber)
-        { op: "box", x0: 0, y0: 4, z0: 4, x1: 0, y1: 12, z1: 4, color: "brass" },
-        { op: "box", x0: -1, y0: 5, z0: 4, x1: 1, y1: 6, z1: 4, color: "amber" },
-        { op: "box", x0: -2, y0: 7, z0: 4, x1: -1, y1: 8, z1: 4, color: "white" },
-        // Horse -Z (mint)
-        { op: "box", x0: 0, y0: 4, z0: -4, x1: 0, y1: 12, z1: -4, color: "brass" },
-        { op: "box", x0: -1, y0: 6, z0: -4, x1: 1, y1: 7, z1: -4, color: "mint" },
-        { op: "box", x0: 1, y0: 8, z0: -4, x1: 2, y1: 9, z1: -4, color: "white" },
-      ],
-    },
-  ];
-
-  return normalizeAndGroundBlueprint(
-    {
-      name: displayTitle,
-      description: "Wahana Kuda Putar J370 · Bisa dinaiki SMT dengan minimal Furnipro 5 & Koin Sales",
-      category: "building",
-      scaleClass: "medium",
-      palette,
-      ops,
-      parts,
-    },
-    displayTitle,
-  );
-}
-
-function buildRollerCoasterBlueprint(): VoxelBlueprint {
-  const displayTitle = "Roller Coaster J370";
-  const palette: Record<string, string> = {
-    plinth: "#dcd6cb",
-    concrete: "#c8c2b6",
-    navy: "#27446e",
-    steelDark: "#59636e",
-    crimson: "#df5246",
-    gold: "#f4c44e",
-    cyan: "#5ce6db",
-    amber: "#ffb642",
-  };
-
-  const ops: VoxelBlueprint["ops"] = [
-    // Grounded amusement pad
-    { op: "box", x0: -9, y0: 0, z0: -8, x1: 9, y1: 1, z1: 8, color: "plinth" },
-    // Front boarding station & glowing cyan entrance arch
-    { op: "box", x0: -4, y0: 2, z0: 5, x1: 4, y1: 2, z1: 7, color: "concrete" },
-    { op: "box", x0: -4, y0: 3, z0: 6, x1: -3, y1: 6, z1: 7, color: "navy", mirrorX: true },
-    { op: "box", x0: -4, y0: 7, z0: 6, x1: 4, y1: 8, z1: 7, color: "cyan", emit: 1.0 },
-    // Steel lattice support columns cleanly reaching track corners
-    { op: "box", x0: -7, y0: 2, z0: -6, x1: -7, y1: 10, z1: -6, color: "steelDark" },
-    { op: "box", x0: 0, y0: 2, z0: -6, x1: 0, y1: 15, z1: -6, color: "steelDark" },
-    { op: "box", x0: 7, y0: 2, z0: -6, x1: 7, y1: 11, z1: -6, color: "steelDark" },
-    { op: "box", x0: -7, y0: 2, z0: 3, x1: -7, y1: 4, z1: 3, color: "steelDark" },
-    { op: "box", x0: 7, y0: 2, z0: 3, x1: 7, y1: 5, z1: 3, color: "steelDark" },
-    // Elevated vibrant crimson coaster rail circuit
-    { op: "line", x0: -7, y0: 5, z0: 3, x1: -7, y1: 11, z1: -6, radius: 0, color: "crimson" },
-    { op: "line", x0: -7, y0: 11, z0: -6, x1: 0, y1: 16, z1: -6, radius: 0, color: "gold", emit: 0.45 },
-    { op: "line", x0: 0, y0: 16, z0: -6, x1: 7, y1: 12, z1: -6, radius: 0, color: "crimson" },
-    { op: "line", x0: 7, y0: 12, z0: -6, x1: 7, y1: 6, z1: 3, radius: 0, color: "crimson" },
-    { op: "line", x0: 7, y0: 6, z0: 3, x1: -7, y1: 5, z1: 3, radius: 0, color: "amber", emit: 0.4 },
-  ];
-
-  const parts: VoxelPart[] = [
-    {
-      name: "coaster_marquee_star",
-      kind: "spinY",
-      speed: 1.4,
-      pivot: [0, 11, 6],
-      ops: [
-        { op: "box", x0: -1, y0: 10, z0: 6, x1: 1, y1: 12, z1: 6, color: "gold", emit: 1.1 },
-      ],
-    },
-  ];
-
-  return normalizeAndGroundBlueprint(
-    {
-      name: displayTitle,
-      description: "Wahana Roller Coaster J370 · Bisa dinaiki SMT dengan minimal Furnipro 5 & Koin Sales",
-      category: "building",
-      scaleClass: "large",
-      palette,
-      ops,
-      parts,
-    },
-    displayTitle,
-  );
-}
-
 export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
   const now = Date.now();
   const dashboard = loadSmtDashboardData();
@@ -600,98 +401,23 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     isSeed: true,
   });
 
-  // Landmark: Food Court J370 (Pedagang Makanan & Minuman) in Central Park North-West
-  const fcX = -16.0;
-  const fcZ = -11.5;
-  const fcYaw = Number(Math.atan2(-fcX, -fcZ).toFixed(3));
-  creations.push({
-    id: "food-court-j370",
-    name: "Food Court J370",
-    description: "Kedai Makanan & Minuman J370 · Minimal Furnipro 5 · Bayar pakai Koin Sales SMT",
-    category: "building",
-    scaleClass: "medium",
-    x: fcX,
-    z: fcZ,
-    yaw: fcYaw,
-    blueprint: buildFoodCourtBlueprint(),
-    behavior: {
-      type: "landmark",
-      facingYaw: fcYaw,
-      activity: "Food Court & Minuman J370",
-      statusLine: "Jajan Makanan & Minuman · Syarat Furnipro >= 5",
-    },
-    integratedLevel: 2,
-    createdAt: now - (accounts.length + 3) * 1000,
-    isSeed: true,
-  });
-
-  // Landmark: Wahana Kuda Putar J370 in Central Park South-West
-  const kpX = -15.5;
-  const kpZ = 16.0;
-  const kpYaw = Number(Math.atan2(-kpX, -kpZ).toFixed(3));
-  creations.push({
-    id: "kuda-putar-j370",
-    name: "Kuda Putar J370",
-    description: "Wahana Kuda Putar J370 · Minimal Furnipro 5 · Bayar pakai Koin Sales SMT",
-    category: "building",
-    scaleClass: "medium",
-    x: kpX,
-    z: kpZ,
-    yaw: kpYaw,
-    blueprint: buildKudaPutarBlueprint(),
-    behavior: {
-      type: "landmark",
-      facingYaw: kpYaw,
-      activity: "Wahana Kuda Putar J370",
-      statusLine: "Naik Kuda Putar · Syarat Furnipro >= 5",
-    },
-    integratedLevel: 2,
-    createdAt: now - (accounts.length + 4) * 1000,
-    isSeed: true,
-  });
-
-  // Landmark: Wahana Roller Coaster J370 in South-East Amusement Quadrant (clear between R=41 and R=65)
-  const rcX = 38.0;
-  const rcZ = 38.0;
-  const rcYaw = Number(Math.atan2(-rcX, -rcZ).toFixed(3));
-  creations.push({
-    id: "roller-coaster-j370",
-    name: "Roller Coaster J370",
-    description: "Wahana Roller Coaster J370 · Minimal Furnipro 5 · Bayar pakai Koin Sales SMT",
-    category: "building",
-    scaleClass: "large",
-    x: rcX,
-    z: rcZ,
-    yaw: rcYaw,
-    blueprint: buildRollerCoasterBlueprint(),
-    behavior: {
-      type: "landmark",
-      facingYaw: rcYaw,
-      activity: "Wahana Roller Coaster J370",
-      statusLine: "Naik Roller Coaster · Syarat Furnipro >= 5",
-    },
-    integratedLevel: 2,
-    createdAt: now - (accounts.length + 5) * 1000,
-    isSeed: true,
-  });
-
-  // Clean, paved boulevard rings & cardinal avenues connecting the 34 SMT buildings & central plaza
+  // Clean, uncluttered concentric walkways connecting the 34 SMT buildings & central plaza
   const paths: WorldPath[] = [
     {
       id: "path-smt-inner-ring",
-      kind: "road",
+      kind: "cobblestone",
       points: buildRingPoints(30.5, 24, 0),
       closed: true,
     },
     {
       id: "path-smt-outer-ring",
-      kind: "road",
+      kind: "cottage_road",
       points: buildRingPoints(65.0, 28, 0),
       closed: true,
     },
     {
       id: "path-smt-north-spoke",
-      kind: "road",
+      kind: "cobblestone",
       points: [
         [0, -65.0],
         [0, -30.5],
@@ -699,7 +425,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     },
     {
       id: "path-smt-south-spoke",
-      kind: "road",
+      kind: "cobblestone",
       points: [
         [0, 30.5],
         [0, 65.0],
@@ -707,7 +433,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     },
     {
       id: "path-smt-east-spoke",
-      kind: "road",
+      kind: "cobblestone",
       points: [
         [30.5, 0],
         [65.0, 0],
@@ -715,7 +441,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     },
     {
       id: "path-smt-west-spoke",
-      kind: "road",
+      kind: "cobblestone",
       points: [
         [-65.0, 0],
         [-30.5, 0],
@@ -726,7 +452,7 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
       kind: "footpath",
       points: [
         [2.4, -22.2],
-        [2.4, -27.6],
+        [2.4, -30.5],
       ],
     },
     {
@@ -735,22 +461,6 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
       points: [
         [3.6, -2.0],
         [8.4, -2.0],
-      ],
-    },
-    {
-      id: "path-smt-foodcourt-walk",
-      kind: "footpath",
-      points: [
-        [-7.5, -6.0],
-        [-11.8, -8.5],
-      ],
-    },
-    {
-      id: "path-smt-carousel-walk",
-      kind: "footpath",
-      points: [
-        [-9.2, 10.6],
-        [-12.2, 13.0],
       ],
     },
   ];
@@ -838,30 +548,6 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
       radius: 8.5,
       intensity: 0.8,
     },
-    {
-      id: "zone-j370-foodcourt-plaza",
-      biome: "stone_plaza",
-      x: -15.5,
-      z: -11.0,
-      radius: 7.2,
-      intensity: 0.82,
-    },
-    {
-      id: "zone-j370-carousel-plaza",
-      biome: "stone_plaza",
-      x: -15.5,
-      z: 16.0,
-      radius: 7.0,
-      intensity: 0.82,
-    },
-    {
-      id: "zone-j370-coaster-plaza",
-      biome: "stone_plaza",
-      x: 38.0,
-      z: 38.0,
-      radius: 9.5,
-      intensity: 0.85,
-    },
   ];
 
   const smtBuildingCount = creations.filter((c) => Boolean(c.smtAccount)).length || accounts.length;
@@ -875,14 +561,10 @@ export function buildSeedWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
     terrainZones,
     villagers,
     smtTargets: dashboard.deptTargets,
-    smtMainTargets: dashboard.smtMainTargets,
-    weeklyTargets: dashboard.weeklyTargets,
-    topPerformers: dashboard.topPerformers,
-    managerResume: dashboard.managerResume,
     furniproTarget: dashboard.furniproTarget,
     commserTarget: dashboard.commserTarget,
     contributorCount: accounts.length,
     contributionCount: smtBuildingCount,
-    lastWeaveNote: `${ISLAND_LOGO_TITLE} · ${smtBuildingCount} Gedung SMT, Pusat Informasi, Food Court & Wahana J370.`,
+    lastWeaveNote: `${ISLAND_LOGO_TITLE} · ${smtBuildingCount} Gedung SMT, Pusat Informasi J370 & ${villagers.length} Karakter Akun.`,
   };
 }
