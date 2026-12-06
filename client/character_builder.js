@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import {
+  ANIME_GAME_PRESETS,
   AVATAR_LABELS,
   AVATAR_OPTIONS,
   buildCharacterAvatarRig,
@@ -12,7 +13,17 @@ import {
   saveAppearance,
 } from "./voxel/character_system.js";
 
-const BACK_MOUNTED_GEAR = new Set(["backpack", "cape", "wings", "guitar", "jetpack"]);
+const BACK_MOUNTED_GEAR = new Set([
+  "backpack",
+  "cape",
+  "wings",
+  "guitar",
+  "jetpack",
+  "katana",
+  "magic_wand",
+  "kunai_pack",
+  "energy_aura",
+]);
 
 const CATEGORIES = [
   { id: "head", label: "Head" },
@@ -83,6 +94,7 @@ export function createCharacterBuilderController({
           <button type="button" class="cb-btn cb-btn-secondary cb-logout-btn" data-cb-action="logout" hidden>Keluar</button>
           <button type="button" class="cb-close-btn" aria-label="Close">&times;</button>
         </div>
+        <div class="cb-presets-bar" aria-label="Preset Karakter Anime dan Game"></div>
         <div class="cb-tabs" role="tablist" aria-label="Appearance categories"></div>
         <div class="cb-body"></div>
         <div class="cb-footer">
@@ -113,6 +125,7 @@ export function createCharacterBuilderController({
   const nameInputEl = dialogEl.querySelector(".cb-name-input");
   const logoutBtnEl = dialogEl.querySelector('[data-cb-action="logout"]');
   const closeBtnEl = dialogEl.querySelector(".cb-close-btn");
+  const presetsEl = dialogEl.querySelector(".cb-presets-bar");
   const tabsEl = dialogEl.querySelector(".cb-tabs");
   const bodyEl = dialogEl.querySelector(".cb-body");
   const randomizeBtnEl = dialogEl.querySelector('[data-cb-action="randomize"]');
@@ -453,6 +466,79 @@ export function createCharacterBuilderController({
     return wrap;
   }
 
+  function mixAnimeCrossoverAppearance() {
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const sourcePresets = Array.isArray(ANIME_GAME_PRESETS) && ANIME_GAME_PRESETS.length > 0
+      ? ANIME_GAME_PRESETS
+      : [];
+    if (sourcePresets.length === 0) {
+      return randomizeAppearance(true, lockedNameValue ?? nameInputEl.value);
+    }
+    const pSkin = pick(sourcePresets).appearance;
+    const pHair = pick(sourcePresets).appearance;
+    const pHat = pick(sourcePresets).appearance;
+    const pFace = pick(sourcePresets).appearance;
+    const pTop = pick(sourcePresets).appearance;
+    const pBot = pick(sourcePresets).appearance;
+    const pGear = pick(sourcePresets).appearance;
+    const effectiveName = lockedNameValue !== null ? lockedNameValue : nameInputEl.value;
+    return sanitizeAppearance({
+      name: effectiveName,
+      skin: pSkin.skin,
+      hairStyle: pHair.hairStyle,
+      hairColor: pHair.hairColor,
+      hatStyle: pHat.hatStyle,
+      hatColor: pHat.hatColor,
+      eyeStyle: pFace.eyeStyle,
+      topStyle: pTop.topStyle,
+      topColor: pTop.topColor,
+      bottomStyle: pBot.bottomStyle,
+      bottomColor: pBot.bottomColor,
+      shoeColor: pBot.shoeColor,
+      accessory: pGear.accessory,
+      accessoryColor: pGear.accessoryColor,
+    });
+  }
+
+  function renderPresets() {
+    if (!presetsEl) return;
+    presetsEl.innerHTML = "";
+    const presets = Array.isArray(ANIME_GAME_PRESETS) ? ANIME_GAME_PRESETS : [];
+    for (const preset of presets) {
+      const a = preset.appearance || {};
+      const isMatch =
+        draft.hairStyle === a.hairStyle &&
+        draft.hatStyle === a.hatStyle &&
+        draft.eyeStyle === a.eyeStyle &&
+        draft.topStyle === a.topStyle &&
+        draft.accessory === a.accessory;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cb-preset-chip" + (isMatch ? " is-active" : "");
+      btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+      btn.textContent = preset.label;
+      btn.title = `Pakai preset ${preset.label}`;
+      btn.addEventListener("click", () => {
+        const preservedName = lockedNameValue !== null ? lockedNameValue : draft.name;
+        goalPreviewYaw = -0.25;
+        applyDraftUpdate({ ...a, name: preservedName }, "wave");
+      });
+      presetsEl.appendChild(btn);
+    }
+
+    const mixBtn = document.createElement("button");
+    mixBtn.type = "button";
+    mixBtn.className = "cb-preset-chip is-mix";
+    mixBtn.textContent = "Mix Acak Anime";
+    mixBtn.title = "Campur gaya One Piece, Sailor Moon, Naruto, Doraemon, JJK & Hero Game";
+    mixBtn.addEventListener("click", () => {
+      const mixed = mixAnimeCrossoverAppearance();
+      goalPreviewYaw = -0.28;
+      applyDraftUpdate(mixed, "wave");
+    });
+    presetsEl.appendChild(mixBtn);
+  }
+
   function applyDraftUpdate(patch, reaction = "hop") {
     draft = sanitizeAppearance({ ...draft, ...patch });
     if (nameInputEl.value !== draft.name && document.activeElement !== nameInputEl) {
@@ -465,6 +551,7 @@ export function createCharacterBuilderController({
     if (reaction) {
       triggerCheerReaction(reaction);
     }
+    renderPresets();
     renderControls();
     onChange?.({ ...draft });
   }
@@ -643,6 +730,7 @@ export function createCharacterBuilderController({
     if (previewRig) previewRig.setAppearance(draft);
     goalPreviewYaw = -0.32;
     triggerCheerReaction("wave");
+    renderPresets();
     renderControls();
     onChange?.({ ...draft });
   });
@@ -723,6 +811,7 @@ export function createCharacterBuilderController({
       previewRig.setAppearance(draft);
     }
     updateCategoryFraming();
+    renderPresets();
     renderTabs();
     renderControls();
 
@@ -764,6 +853,7 @@ export function createCharacterBuilderController({
       previewRig.setAppearance(draft);
     }
     if (dialogEl.open) {
+      renderPresets();
       renderControls();
     }
     return { ...draft };
@@ -795,6 +885,7 @@ export function createCharacterBuilderController({
     camera = null;
   }
 
+  renderPresets();
   renderTabs();
   renderControls();
 
