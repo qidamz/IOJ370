@@ -70,17 +70,26 @@ export interface SmtDashboardData {
 const ALLOWED_HAIR_STYLES = new Set([
   "short",
   "spiky",
+  "anime_spiky",
   "parted",
   "long",
   "ponytail",
   "buns",
+  "odango",
+  "kitsune_ears",
   "curly",
   "mohawk",
+  "pompadour",
   "bob",
   "none",
 ]);
 const ALLOWED_HAT_STYLES = new Set([
   "none",
+  "straw_hat",
+  "shinobi_band",
+  "moon_tiara",
+  "copter_cap",
+  "cyber_helmet",
   "cap",
   "beanie",
   "sunhat",
@@ -97,6 +106,10 @@ const ALLOWED_EYE_STYLES = new Set([
   "classic",
   "happy",
   "wink",
+  "scar_grin",
+  "kawaii",
+  "blindfold",
+  "sharingan",
   "shades",
   "glasses",
   "visor",
@@ -104,6 +117,10 @@ const ALLOWED_EYE_STYLES = new Set([
 ]);
 const ALLOWED_ACCESSORIES = new Set([
   "none",
+  "katana",
+  "magic_wand",
+  "kunai_pack",
+  "energy_aura",
   "backpack",
   "cape",
   "wings",
@@ -116,6 +133,11 @@ const ALLOWED_TOP_STYLES = new Set([
   "tee",
   "hoodie",
   "jacket",
+  "pirate_vest",
+  "sailor_uniform",
+  "shinobi_cloak",
+  "sorcerer_coat",
+  "robo_pocket",
   "overalls",
   "striped",
   "suit",
@@ -601,14 +623,14 @@ export async function fetchLiveSmtFromAppsScript(
   spreadsheetId = DEFAULT_SPREADSHEET_ID,
 ): Promise<Partial<SmtDashboardData> | null> {
   const safeUrl = validateAppsScriptUrl(appsScriptUrl);
-  let gasResult: Partial<SmtDashboardData> | null = null;
 
-  if (safeUrl) {
+  const fetchGasPromise = (async (): Promise<Partial<SmtDashboardData> | null> => {
+    if (!safeUrl) return null;
     const endpoint = new URL(safeUrl);
     endpoint.searchParams.set("action", "api");
 
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 8_000);
+    const timer = setTimeout(() => ac.abort(), 6_000);
     try {
       const res = await fetch(endpoint.toString(), {
         method: "GET",
@@ -616,374 +638,375 @@ export async function fetchLiveSmtFromAppsScript(
         redirect: "follow",
         signal: ac.signal,
       });
-      if (res.ok) {
-        const data = (await res.json()) as Record<string, unknown>;
-        if (data && data.ok === true) {
-          const overrides: Record<string, SmtAvatarAppearance> = {};
-          if (data.avatars && typeof data.avatars === "object" && !Array.isArray(data.avatars)) {
-            for (const [k, v] of Object.entries(data.avatars as Record<string, unknown>)) {
-              const cleanNik = normalizeNik(k);
-              if (cleanNik) {
-                overrides[cleanNik] = sanitizeSmtAvatarAppearance(v);
-              }
+      if (!res.ok) return null;
+      const data = (await res.json()) as Record<string, unknown>;
+      if (!data || data.ok !== true) return null;
+
+      const overrides: Record<string, SmtAvatarAppearance> = {};
+      if (data.avatars && typeof data.avatars === "object" && !Array.isArray(data.avatars)) {
+        for (const [k, v] of Object.entries(data.avatars as Record<string, unknown>)) {
+          const cleanNik = normalizeNik(k);
+          if (cleanNik) {
+            overrides[cleanNik] = sanitizeSmtAvatarAppearance(v);
+          }
+        }
+      }
+
+      const deptSalesByNik: Record<string, Record<string, number>> = {};
+      if (
+        data.deptSalesByNik &&
+        typeof data.deptSalesByNik === "object" &&
+        !Array.isArray(data.deptSalesByNik)
+      ) {
+        for (const [rawNik, rawMap] of Object.entries(
+          data.deptSalesByNik as Record<string, unknown>,
+        )) {
+          const cleanNik = normalizeNik(rawNik);
+          if (!cleanNik || !rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) continue;
+          const cleanDeptMap: Record<string, number> = {};
+          for (const [deptCodeRaw, val] of Object.entries(rawMap as Record<string, unknown>)) {
+            const code = String(deptCodeRaw || "").trim().toUpperCase().slice(0, 16);
+            const num = typeof val === "number" ? val : Number(val);
+            if (code && Number.isFinite(num)) {
+              cleanDeptMap[code] = Math.round(num);
             }
           }
+          deptSalesByNik[cleanNik] = cleanDeptMap;
+        }
+      }
 
-          const deptSalesByNik: Record<string, Record<string, number>> = {};
-          if (
-            data.deptSalesByNik &&
-            typeof data.deptSalesByNik === "object" &&
-            !Array.isArray(data.deptSalesByNik)
-          ) {
-            for (const [rawNik, rawMap] of Object.entries(
-              data.deptSalesByNik as Record<string, unknown>,
-            )) {
-              const cleanNik = normalizeNik(rawNik);
-              if (!cleanNik || !rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) continue;
-              const cleanDeptMap: Record<string, number> = {};
-              for (const [deptCodeRaw, val] of Object.entries(rawMap as Record<string, unknown>)) {
-                const code = String(deptCodeRaw || "").trim().toUpperCase().slice(0, 16);
-                const num = typeof val === "number" ? val : Number(val);
-                if (code && Number.isFinite(num)) {
-                  cleanDeptMap[code] = Math.round(num);
-                }
-              }
-              deptSalesByNik[cleanNik] = cleanDeptMap;
-            }
-          }
+      const parsedTargets: SmtDeptTarget[] = [];
+      if (Array.isArray(data.deptTargets)) {
+        for (const rawT of data.deptTargets) {
+          if (!rawT || typeof rawT !== "object") continue;
+          const rec = rawT as Record<string, unknown>;
+          const code = String(rec.code || "").trim().toUpperCase().slice(0, 16);
+          if (!code) continue;
+          const label = String(rec.label || code).trim().slice(0, 32) || code;
+          const totalValue = Number(rec.totalValue);
+          const targetPerSmt = Number(rec.targetPerSmt);
+          parsedTargets.push({
+            label,
+            code,
+            totalValue: Number.isFinite(totalValue) ? Math.round(totalValue) : 0,
+            targetPerSmt: Number.isFinite(targetPerSmt) ? Math.round(targetPerSmt) : 0,
+          });
+        }
+      }
 
-          const parsedTargets: SmtDeptTarget[] = [];
-          if (Array.isArray(data.deptTargets)) {
-            for (const rawT of data.deptTargets) {
-              if (!rawT || typeof rawT !== "object") continue;
-              const rec = rawT as Record<string, unknown>;
-              const code = String(rec.code || "").trim().toUpperCase().slice(0, 16);
-              if (!code) continue;
-              const label = String(rec.label || code).trim().slice(0, 32) || code;
-              const totalValue = Number(rec.totalValue);
-              const targetPerSmt = Number(rec.targetPerSmt);
-              parsedTargets.push({
-                label,
-                code,
-                totalValue: Number.isFinite(totalValue) ? Math.round(totalValue) : 0,
-                targetPerSmt: Number.isFinite(targetPerSmt) ? Math.round(targetPerSmt) : 0,
-              });
-            }
-          }
+      const furniproTargetRaw = Number(data.furniproTarget);
+      const commserTargetRaw = Number(data.commserTarget);
 
-          const furniproTargetRaw = Number(data.furniproTarget);
-          const commserTargetRaw = Number(data.commserTarget);
-
-          let parsedAnnouncement: ManagerAnnouncement | null | undefined;
-          let announcementProvided = false;
-          if ("announcement" in data) {
-            announcementProvided = true;
-            if (data.announcement && typeof data.announcement === "object" && !Array.isArray(data.announcement)) {
-              const aRec = data.announcement as Record<string, unknown>;
-              const title = sanitizePlainText(aRec.title, 80, true) || "Informasi Manager J370";
-              const message = sanitizePlainText(aRec.message, 600, false);
-              if (message) {
-                parsedAnnouncement = {
-                  id: sanitizePlainText(aRec.id, 48, true) || `ann-${Date.now()}`,
-                  title,
-                  message,
-                  gatherRequired: Boolean(aRec.gatherRequired),
-                  updatedBy: sanitizePlainText(aRec.updatedBy, 40, true) || "Manager J370",
-                  updatedAt:
-                    typeof aRec.updatedAt === "number" && Number.isFinite(aRec.updatedAt)
-                      ? aRec.updatedAt
-                      : Date.now(),
-                };
-              } else {
-                parsedAnnouncement = null;
-              }
-            } else {
-              parsedAnnouncement = null;
-            }
-          }
-
-          const remoteAccounts: Array<{ nik: string; name: string }> = [];
-          if (Array.isArray(data.accounts)) {
-            for (const rawAcct of data.accounts) {
-              if (!rawAcct || typeof rawAcct !== "object") continue;
-              const rec = rawAcct as Record<string, unknown>;
-              const nik = normalizeNik(typeof rec.nik === "string" || typeof rec.nik === "number" ? String(rec.nik) : "");
-              const name = sanitizePlainText(rec.name, 80, true);
-              if (nik && name) {
-                remoteAccounts.push({ nik, name });
-              }
-            }
-          }
-
-          const smtMainTargets: SmtMainTarget[] = [];
-          if (Array.isArray(data.smtMainTargets)) {
-            for (const rawM of data.smtMainTargets) {
-              if (!rawM || typeof rawM !== "object") continue;
-              const rec = rawM as Record<string, unknown>;
-              const label = sanitizePlainText(rec.label, 48, true);
-              const valNum = Number(rec.value);
-              if (label || Number.isFinite(valNum)) {
-                smtMainTargets.push({
-                  label: label || `Target ${smtMainTargets.length + 1}`,
-                  value: Number.isFinite(valNum) ? Math.round(valNum) : 0,
-                });
-              }
-            }
-          }
-
-          const weeklyTargets: number[] = [];
-          if (Array.isArray(data.weeklyTargets)) {
-            for (let i = 0; i < 6; i++) {
-              const n = Number(data.weeklyTargets[i]);
-              weeklyTargets.push(Number.isFinite(n) ? Math.round(n) : 0);
-            }
-          }
-
-          const weeklyStoreTargets: number[] = [];
-          if (Array.isArray(data.weeklyStoreTargets)) {
-            for (let i = 0; i < 6; i++) {
-              const n = Number(data.weeklyStoreTargets[i]);
-              weeklyStoreTargets.push(Number.isFinite(n) ? Math.round(n) : 0);
-            }
-          }
-
-          const smtStatsByNik: Record<string, SmtRemoteMetricEntry> = {};
-          if (data.smtStatsByNik && typeof data.smtStatsByNik === "object" && !Array.isArray(data.smtStatsByNik)) {
-            for (const [rawNik, rawStat] of Object.entries(data.smtStatsByNik as Record<string, unknown>)) {
-              const cleanNik = normalizeNik(rawNik);
-              if (!cleanNik || !rawStat || typeof rawStat !== "object" || Array.isArray(rawStat)) continue;
-              const rec = rawStat as Record<string, unknown>;
-              const toOptInt = (v: unknown): number | null => {
-                if (v === null || v === undefined || v === "") return null;
-                const n = Number(v);
-                return Number.isFinite(n) ? Math.round(n) : null;
-              };
-              const rawWeeks = Array.isArray(rec.weeks) ? rec.weeks : [];
-              const weeks: SmtWeeklySalesEntry[] = [];
-              for (let wi = 0; wi < 6; wi++) {
-                const rw = (rawWeeks[wi] && typeof rawWeeks[wi] === "object" ? rawWeeks[wi] : {}) as Record<string, unknown>;
-                const sNum = rw.sales === null || rw.sales === undefined ? null : Number(rw.sales);
-                weeks.push({
-                  week: wi + 1,
-                  label: sanitizePlainText(rw.label, 20, true) || `Week ${wi + 1}`,
-                  dept: sanitizePlainText(rw.dept, 32, true) || "All Dept",
-                  sales: sNum !== null && Number.isFinite(sNum) ? Math.round(sNum) : null,
-                });
-              }
-              const statWeeklyTargets: number[] = [];
-              if (Array.isArray(rec.weeklyTargets)) {
-                for (let wi = 0; wi < 6; wi++) {
-                  const wt = Number(rec.weeklyTargets[wi]);
-                  statWeeklyTargets.push(Number.isFinite(wt) ? Math.round(wt) : 0);
-                }
-              }
-              const totalWeeklySalesNum = Number(rec.totalWeeklySales);
-              const activeWeeksNum = Number(rec.activeWeeksCount);
-              const bestWeekSalesNum = Number(rec.bestWeekSales);
-              const cleanDeptMap: Record<string, number> = {};
-              if (rec.deptSales && typeof rec.deptSales === "object" && !Array.isArray(rec.deptSales)) {
-                for (const [dc, dv] of Object.entries(rec.deptSales as Record<string, unknown>)) {
-                  const code = String(dc || "").trim().toUpperCase().slice(0, 16);
-                  const num = Number(dv);
-                  if (code && Number.isFinite(num)) cleanDeptMap[code] = Math.round(num);
-                }
-              }
-              const aliases = Array.isArray(rec.aliases)
-                ? rec.aliases.map((a) => sanitizePlainText(a, 80, true)).filter(Boolean)
-                : [];
-
-              smtStatsByNik[cleanNik] = {
-                nik: cleanNik,
-                name: sanitizePlainText(rec.name, 80, true) || cleanNik,
-                aliases,
-                furnipro: toOptInt(rec.furnipro),
-                commser: toOptInt(rec.commser),
-                furniture: toOptInt(rec.furniture),
-                accessoris: toOptInt(rec.accessoris),
-                photoUrl: typeof rec.photoUrl === "string" ? sanitizePhotoUrl(rec.photoUrl) : null,
-                weeks,
-                ...(statWeeklyTargets.some((n) => n > 0) ? { weeklyTargets: statWeeklyTargets } : {}),
-                totalWeeklySales: Number.isFinite(totalWeeklySalesNum) ? Math.round(totalWeeklySalesNum) : 0,
-                activeWeeksCount: Number.isFinite(activeWeeksNum) ? Math.round(activeWeeksNum) : 0,
-                bestWeekLabel: typeof rec.bestWeekLabel === "string" ? sanitizePlainText(rec.bestWeekLabel, 24, true) || null : null,
-                bestWeekSales: Number.isFinite(bestWeekSalesNum) ? Math.round(bestWeekSalesNum) : 0,
-                deptSales: cleanDeptMap,
-              };
-            }
-          }
-
-          const topPerformers: TopSmtPerformer[] = [];
-          if (Array.isArray(data.topPerformers)) {
-            for (const rawTop of data.topPerformers) {
-              if (!rawTop || typeof rawTop !== "object") continue;
-              const rec = rawTop as Record<string, unknown>;
-              const nik = normalizeNik(typeof rec.nik === "string" || typeof rec.nik === "number" ? String(rec.nik) : "");
-              const name = sanitizePlainText(rec.name, 80, true);
-              if (!nik || !name) continue;
-              const rankNum = Number(rec.rank);
-              const totalNum = Number(rec.totalSales);
-              const furniNum = rec.furnipro === null || rec.furnipro === undefined ? null : Number(rec.furnipro);
-              const commNum = rec.commser === null || rec.commser === undefined ? null : Number(rec.commser);
-              topPerformers.push({
-                rank: Number.isFinite(rankNum) && rankNum > 0 ? Math.round(rankNum) : topPerformers.length + 1,
-                nik,
-                name,
-                photoUrl: typeof rec.photoUrl === "string" ? sanitizePhotoUrl(rec.photoUrl) : null,
-                totalSales: Number.isFinite(totalNum) ? Math.round(totalNum) : 0,
-                furnipro: furniNum !== null && Number.isFinite(furniNum) ? Math.round(furniNum) : null,
-                commser: commNum !== null && Number.isFinite(commNum) ? Math.round(commNum) : null,
-              });
-            }
-          }
-
-          let managerResume: ManagerResumeSummary | undefined;
-          if (data.managerResume && typeof data.managerResume === "object" && !Array.isArray(data.managerResume)) {
-            const mr = data.managerResume as Record<string, unknown>;
-            const rawMix = (mr.mix8020 && typeof mr.mix8020 === "object" ? mr.mix8020 : {}) as Record<string, unknown>;
-            const rawItems = Array.isArray(rawMix.items) ? rawMix.items : [];
-            const items: ManagerMix8020Item[] = rawItems
-              .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
-              .map((it) => ({
-                nik: normalizeNik(String(it.nik || "")),
-                name: sanitizePlainText(it.name, 80, true) || "-",
-                furniture: Math.round(Number(it.furniture) || 0),
-                accessoris: Math.round(Number(it.accessoris) || 0),
-                furnPct: Math.round(Number(it.furnPct) || 0),
-                accPct: Math.round(Number(it.accPct) || 0),
-                status: it.status === "Tercapai" ? "Tercapai" : "Belum Tercapai",
-              }));
-
-            const rawStdList = Array.isArray(mr.stdCompliantList) ? mr.stdCompliantList : [];
-            const stdCompliantList = rawStdList
-              .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
-              .map((it) => ({
-                nik: normalizeNik(String(it.nik || "")),
-                name: sanitizePlainText(it.name, 80, true) || "-",
-                actual: Math.round(Number(it.actual) || 0),
-              }));
-
-            const rawWeeklyRankings = Array.isArray(mr.weeklyRankings) ? mr.weeklyRankings : [];
-            const weeklyRankings: ManagerWeeklyRanking[] = rawWeeklyRankings
-              .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
-              .map((wRec) => ({
-                week: Math.round(Number(wRec.week) || 1),
-                label: sanitizePlainText(wRec.label, 24, true) || `Week ${Math.round(Number(wRec.week) || 1)}`,
-                target: Math.round(Number(wRec.target) || 0),
-                totalActual: Math.round(Number(wRec.totalActual) || 0),
-                achieversCount: Math.round(Number(wRec.achieversCount) || 0),
-                ranking: Array.isArray(wRec.ranking)
-                  ? wRec.ranking
-                      .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
-                      .map((r) => ({
-                        nik: normalizeNik(String(r.nik || "")),
-                        name: sanitizePlainText(r.name, 80, true) || "-",
-                        sales: Math.round(Number(r.sales) || 0),
-                        achieved: Boolean(r.achieved),
-                      }))
-                  : [],
-              }));
-
-            managerResume = {
-              targetStore: Math.round(Number(mr.targetStore) || 0),
-              mtdStore: Math.round(Number(mr.mtdStore) || 0),
-              stdTargetPerSmt: Math.round(Number(mr.stdTargetPerSmt) || 0),
-              stdCompliantCount: Math.round(Number(mr.stdCompliantCount) || 0),
-              totalSmtCount: Math.round(Number(mr.totalSmtCount) || 0),
-              stdCompliantActualTotal: Math.round(Number(mr.stdCompliantActualTotal) || 0),
-              stdCompliantList,
-              weeklyRankings,
-              mix8020: {
-                furnitureTarget80: Math.round(Number(rawMix.furnitureTarget80) || 0),
-                accessorisTarget20: Math.round(Number(rawMix.accessorisTarget20) || 0),
-                achievedCount: Math.round(Number(rawMix.achievedCount) || 0),
-                notAchievedCount: Math.round(Number(rawMix.notAchievedCount) || 0),
-                achievedActualTotal: Math.round(Number(rawMix.achievedActualTotal) || 0),
-                items,
-              },
+      let parsedAnnouncement: ManagerAnnouncement | null | undefined;
+      let announcementProvided = false;
+      if ("announcement" in data) {
+        announcementProvided = true;
+        if (data.announcement && typeof data.announcement === "object" && !Array.isArray(data.announcement)) {
+          const aRec = data.announcement as Record<string, unknown>;
+          const title = sanitizePlainText(aRec.title, 80, true) || "Informasi Manager J370";
+          const message = sanitizePlainText(aRec.message, 600, false);
+          if (message) {
+            parsedAnnouncement = {
+              id: sanitizePlainText(aRec.id, 48, true) || `ann-${Date.now()}`,
+              title,
+              message,
+              gatherRequired: Boolean(aRec.gatherRequired),
+              updatedBy: sanitizePlainText(aRec.updatedBy, 40, true) || "Manager J370",
+              updatedAt:
+                typeof aRec.updatedAt === "number" && Number.isFinite(aRec.updatedAt)
+                  ? aRec.updatedAt
+                  : Date.now(),
             };
+          } else {
+            parsedAnnouncement = null;
           }
+        } else {
+          parsedAnnouncement = null;
+        }
+      }
 
-          gasResult = {
-            islandName: typeof data.islandName === "string" && data.islandName.trim()
-              ? data.islandName.trim()
-              : ISLAND_LOGO_TITLE,
-            furniproTarget:
-              Number.isFinite(furniproTargetRaw) && furniproTargetRaw > 0
-                ? Math.round(furniproTargetRaw)
-                : SMT_FURNIPRO_TARGET,
-            commserTarget:
-              Number.isFinite(commserTargetRaw) && commserTargetRaw > 0
-                ? Math.round(commserTargetRaw)
-                : SMT_COMMSER_TARGET,
-            deptSalesByNik,
-            avatarOverrides: overrides,
-            ...(typeof data.masterPenjualanSynced === "boolean"
-              ? { masterPenjualanSynced: data.masterPenjualanSynced }
-              : {}),
-            ...(typeof data.managerConfigured === "boolean" ? { managerConfigured: data.managerConfigured } : {}),
-            ...(remoteAccounts.length > 0 ? { remoteAccounts } : {}),
-            ...(Object.keys(smtStatsByNik).length > 0 ? { smtStatsByNik } : {}),
-            ...(smtMainTargets.length > 0 ? { smtMainTargets } : {}),
-            ...(weeklyTargets.length > 0 ? { weeklyTargets } : {}),
-            ...(weeklyStoreTargets.length > 0 ? { weeklyStoreTargets } : {}),
-            ...(topPerformers.length > 0 ? { topPerformers } : {}),
-            ...(managerResume ? { managerResume } : {}),
-            ...(announcementProvided ? { announcement: parsedAnnouncement, announcementProvided: true } : {}),
-            ...(parsedTargets.length > 0 ? { deptTargets: parsedTargets } : {}),
+      const remoteAccounts: Array<{ nik: string; name: string }> = [];
+      if (Array.isArray(data.accounts)) {
+        for (const rawAcct of data.accounts) {
+          if (!rawAcct || typeof rawAcct !== "object") continue;
+          const rec = rawAcct as Record<string, unknown>;
+          const nik = normalizeNik(typeof rec.nik === "string" || typeof rec.nik === "number" ? String(rec.nik) : "");
+          const name = sanitizePlainText(rec.name, 80, true);
+          if (nik && name) {
+            remoteAccounts.push({ nik, name });
+          }
+        }
+      }
+
+      const smtMainTargets: SmtMainTarget[] = [];
+      if (Array.isArray(data.smtMainTargets)) {
+        for (const rawM of data.smtMainTargets) {
+          if (!rawM || typeof rawM !== "object") continue;
+          const rec = rawM as Record<string, unknown>;
+          const label = sanitizePlainText(rec.label, 48, true);
+          const valNum = Number(rec.value);
+          if (label || Number.isFinite(valNum)) {
+            smtMainTargets.push({
+              label: label || `Target ${smtMainTargets.length + 1}`,
+              value: Number.isFinite(valNum) ? Math.round(valNum) : 0,
+            });
+          }
+        }
+      }
+
+      const weeklyTargets: number[] = [];
+      if (Array.isArray(data.weeklyTargets)) {
+        for (let i = 0; i < 6; i++) {
+          const n = Number(data.weeklyTargets[i]);
+          weeklyTargets.push(Number.isFinite(n) ? Math.round(n) : 0);
+        }
+      }
+
+      const weeklyStoreTargets: number[] = [];
+      if (Array.isArray(data.weeklyStoreTargets)) {
+        for (let i = 0; i < 6; i++) {
+          const n = Number(data.weeklyStoreTargets[i]);
+          weeklyStoreTargets.push(Number.isFinite(n) ? Math.round(n) : 0);
+        }
+      }
+
+      const smtStatsByNik: Record<string, SmtRemoteMetricEntry> = {};
+      if (data.smtStatsByNik && typeof data.smtStatsByNik === "object" && !Array.isArray(data.smtStatsByNik)) {
+        for (const [rawNik, rawStat] of Object.entries(data.smtStatsByNik as Record<string, unknown>)) {
+          const cleanNik = normalizeNik(rawNik);
+          if (!cleanNik || !rawStat || typeof rawStat !== "object" || Array.isArray(rawStat)) continue;
+          const rec = rawStat as Record<string, unknown>;
+          const toOptInt = (v: unknown): number | null => {
+            if (v === null || v === undefined || v === "") return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? Math.round(n) : null;
+          };
+          const rawWeeks = Array.isArray(rec.weeks) ? rec.weeks : [];
+          const weeks: SmtWeeklySalesEntry[] = [];
+          for (let wi = 0; wi < 6; wi++) {
+            const rw = (rawWeeks[wi] && typeof rawWeeks[wi] === "object" ? rawWeeks[wi] : {}) as Record<string, unknown>;
+            const sNum = rw.sales === null || rw.sales === undefined ? null : Number(rw.sales);
+            weeks.push({
+              week: wi + 1,
+              label: sanitizePlainText(rw.label, 20, true) || `Week ${wi + 1}`,
+              dept: sanitizePlainText(rw.dept, 32, true) || "All Dept",
+              sales: sNum !== null && Number.isFinite(sNum) ? Math.round(sNum) : null,
+            });
+          }
+          const statWeeklyTargets: number[] = [];
+          if (Array.isArray(rec.weeklyTargets)) {
+            for (let wi = 0; wi < 6; wi++) {
+              const wt = Number(rec.weeklyTargets[wi]);
+              statWeeklyTargets.push(Number.isFinite(wt) ? Math.round(wt) : 0);
+            }
+          }
+          const totalWeeklySalesNum = Number(rec.totalWeeklySales);
+          const activeWeeksNum = Number(rec.activeWeeksCount);
+          const bestWeekSalesNum = Number(rec.bestWeekSales);
+          const cleanDeptMap: Record<string, number> = {};
+          if (rec.deptSales && typeof rec.deptSales === "object" && !Array.isArray(rec.deptSales)) {
+            for (const [dc, dv] of Object.entries(rec.deptSales as Record<string, unknown>)) {
+              const code = String(dc || "").trim().toUpperCase().slice(0, 16);
+              const num = Number(dv);
+              if (code && Number.isFinite(num)) cleanDeptMap[code] = Math.round(num);
+            }
+          }
+          const aliases = Array.isArray(rec.aliases)
+            ? rec.aliases.map((a) => sanitizePlainText(a, 80, true)).filter(Boolean)
+            : [];
+
+          smtStatsByNik[cleanNik] = {
+            nik: cleanNik,
+            name: sanitizePlainText(rec.name, 80, true) || cleanNik,
+            aliases,
+            furnipro: toOptInt(rec.furnipro),
+            commser: toOptInt(rec.commser),
+            furniture: toOptInt(rec.furniture),
+            accessoris: toOptInt(rec.accessoris),
+            photoUrl: typeof rec.photoUrl === "string" ? sanitizePhotoUrl(rec.photoUrl) : null,
+            weeks,
+            ...(statWeeklyTargets.some((n) => n > 0) ? { weeklyTargets: statWeeklyTargets } : {}),
+            totalWeeklySales: Number.isFinite(totalWeeklySalesNum) ? Math.round(totalWeeklySalesNum) : 0,
+            activeWeeksCount: Number.isFinite(activeWeeksNum) ? Math.round(activeWeeksNum) : 0,
+            bestWeekLabel: typeof rec.bestWeekLabel === "string" ? sanitizePlainText(rec.bestWeekLabel, 24, true) || null : null,
+            bestWeekSales: Number.isFinite(bestWeekSalesNum) ? Math.round(bestWeekSalesNum) : 0,
+            deptSales: cleanDeptMap,
           };
         }
       }
+
+      const topPerformers: TopSmtPerformer[] = [];
+      if (Array.isArray(data.topPerformers)) {
+        for (const rawTop of data.topPerformers) {
+          if (!rawTop || typeof rawTop !== "object") continue;
+          const rec = rawTop as Record<string, unknown>;
+          const nik = normalizeNik(typeof rec.nik === "string" || typeof rec.nik === "number" ? String(rec.nik) : "");
+          const name = sanitizePlainText(rec.name, 80, true);
+          if (!nik || !name) continue;
+          const rankNum = Number(rec.rank);
+          const totalNum = Number(rec.totalSales);
+          const furniNum = rec.furnipro === null || rec.furnipro === undefined ? null : Number(rec.furnipro);
+          const commNum = rec.commser === null || rec.commser === undefined ? null : Number(rec.commser);
+          topPerformers.push({
+            rank: Number.isFinite(rankNum) && rankNum > 0 ? Math.round(rankNum) : topPerformers.length + 1,
+            nik,
+            name,
+            photoUrl: typeof rec.photoUrl === "string" ? sanitizePhotoUrl(rec.photoUrl) : null,
+            totalSales: Number.isFinite(totalNum) ? Math.round(totalNum) : 0,
+            furnipro: furniNum !== null && Number.isFinite(furniNum) ? Math.round(furniNum) : null,
+            commser: commNum !== null && Number.isFinite(commNum) ? Math.round(commNum) : null,
+          });
+        }
+      }
+
+      let managerResume: ManagerResumeSummary | undefined;
+      if (data.managerResume && typeof data.managerResume === "object" && !Array.isArray(data.managerResume)) {
+        const mr = data.managerResume as Record<string, unknown>;
+        const rawMix = (mr.mix8020 && typeof mr.mix8020 === "object" ? mr.mix8020 : {}) as Record<string, unknown>;
+        const rawItems = Array.isArray(rawMix.items) ? rawMix.items : [];
+        const items: ManagerMix8020Item[] = rawItems
+          .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+          .map((it) => ({
+            nik: normalizeNik(String(it.nik || "")),
+            name: sanitizePlainText(it.name, 80, true) || "-",
+            furniture: Math.round(Number(it.furniture) || 0),
+            accessoris: Math.round(Number(it.accessoris) || 0),
+            furnPct: Math.round(Number(it.furnPct) || 0),
+            accPct: Math.round(Number(it.accPct) || 0),
+            status: it.status === "Tercapai" ? "Tercapai" : "Belum Tercapai",
+          }));
+
+        const rawStdList = Array.isArray(mr.stdCompliantList) ? mr.stdCompliantList : [];
+        const stdCompliantList = rawStdList
+          .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+          .map((it) => ({
+            nik: normalizeNik(String(it.nik || "")),
+            name: sanitizePlainText(it.name, 80, true) || "-",
+            actual: Math.round(Number(it.actual) || 0),
+          }));
+
+        const rawWeeklyRankings = Array.isArray(mr.weeklyRankings) ? mr.weeklyRankings : [];
+        const weeklyRankings: ManagerWeeklyRanking[] = rawWeeklyRankings
+          .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === "object"))
+          .map((wRec) => ({
+            week: Math.round(Number(wRec.week) || 1),
+            label: sanitizePlainText(wRec.label, 24, true) || `Week ${Math.round(Number(wRec.week) || 1)}`,
+            target: Math.round(Number(wRec.target) || 0),
+            totalActual: Math.round(Number(wRec.totalActual) || 0),
+            achieversCount: Math.round(Number(wRec.achieversCount) || 0),
+            ranking: Array.isArray(wRec.ranking)
+              ? wRec.ranking
+                  .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+                  .map((r) => ({
+                    nik: normalizeNik(String(r.nik || "")),
+                    name: sanitizePlainText(r.name, 80, true) || "-",
+                    sales: Math.round(Number(r.sales) || 0),
+                    achieved: Boolean(r.achieved),
+                  }))
+              : [],
+          }));
+
+        managerResume = {
+          targetStore: Math.round(Number(mr.targetStore) || 0),
+          mtdStore: Math.round(Number(mr.mtdStore) || 0),
+          stdTargetPerSmt: Math.round(Number(mr.stdTargetPerSmt) || 0),
+          stdCompliantCount: Math.round(Number(mr.stdCompliantCount) || 0),
+          totalSmtCount: Math.round(Number(mr.totalSmtCount) || 0),
+          stdCompliantActualTotal: Math.round(Number(mr.stdCompliantActualTotal) || 0),
+          stdCompliantList,
+          weeklyRankings,
+          mix8020: {
+            furnitureTarget80: Math.round(Number(rawMix.furnitureTarget80) || 0),
+            accessorisTarget20: Math.round(Number(rawMix.accessorisTarget20) || 0),
+            achievedCount: Math.round(Number(rawMix.achievedCount) || 0),
+            notAchievedCount: Math.round(Number(rawMix.notAchievedCount) || 0),
+            achievedActualTotal: Math.round(Number(rawMix.achievedActualTotal) || 0),
+            items,
+          },
+        };
+      }
+
+      return {
+        islandName: typeof data.islandName === "string" && data.islandName.trim()
+          ? data.islandName.trim()
+          : ISLAND_LOGO_TITLE,
+        furniproTarget:
+          Number.isFinite(furniproTargetRaw) && furniproTargetRaw > 0
+            ? Math.round(furniproTargetRaw)
+            : SMT_FURNIPRO_TARGET,
+        commserTarget:
+          Number.isFinite(commserTargetRaw) && commserTargetRaw > 0
+            ? Math.round(commserTargetRaw)
+            : SMT_COMMSER_TARGET,
+        deptSalesByNik,
+        avatarOverrides: overrides,
+        ...(typeof data.masterPenjualanSynced === "boolean"
+          ? { masterPenjualanSynced: data.masterPenjualanSynced }
+          : {}),
+        ...(typeof data.managerConfigured === "boolean" ? { managerConfigured: data.managerConfigured } : {}),
+        ...(remoteAccounts.length > 0 ? { remoteAccounts } : {}),
+        ...(Object.keys(smtStatsByNik).length > 0 ? { smtStatsByNik } : {}),
+        ...(smtMainTargets.length > 0 ? { smtMainTargets } : {}),
+        ...(weeklyTargets.length > 0 ? { weeklyTargets } : {}),
+        ...(weeklyStoreTargets.length > 0 ? { weeklyStoreTargets } : {}),
+        ...(topPerformers.length > 0 ? { topPerformers } : {}),
+        ...(managerResume ? { managerResume } : {}),
+        ...(announcementProvided ? { announcement: parsedAnnouncement, announcementProvided: true } : {}),
+        ...(parsedTargets.length > 0 ? { deptTargets: parsedTargets } : {}),
+      };
     } catch {
-      gasResult = null;
+      return null;
     } finally {
       clearTimeout(timer);
     }
-  }
+  })();
+
+  const [gasResult, gviz] = await Promise.all([
+    fetchGasPromise,
+    fetchLiveSpreadsheetGviz(spreadsheetId, seedAccounts).catch(() => null),
+  ]);
+
+  if (!gasResult) return gviz;
 
   const gasHasDeptSales = Boolean(
-    gasResult?.masterPenjualanSynced &&
-      gasResult?.deptSalesByNik &&
+    gasResult.masterPenjualanSynced &&
+      gasResult.deptSalesByNik &&
       Object.values(gasResult.deptSalesByNik).some((m) => Object.keys(m || {}).length > 0),
   );
   const gasHasSmtStats = Boolean(
-    gasResult?.smtStatsByNik && Object.keys(gasResult.smtStatsByNik).length > 0,
+    gasResult.smtStatsByNik && Object.keys(gasResult.smtStatsByNik).length > 0,
   );
-  const gasHasDeptTargets = Boolean(gasResult?.deptTargets && gasResult.deptTargets.length > 0);
+  const gasHasDeptTargets = Boolean(gasResult.deptTargets && gasResult.deptTargets.length > 0);
   const gasHasWeeklyTargets = Boolean(
-    gasResult?.weeklyTargets && gasResult.weeklyTargets.some((n) => n > 0),
+    gasResult.weeklyTargets && gasResult.weeklyTargets.some((n) => n > 0),
   );
 
-  // If GAS is incomplete/outdated or unavailable, enrich directly from live Google Sheets GViz CSV
-  if (!gasResult || !gasHasDeptSales || !gasHasSmtStats || !gasHasDeptTargets || !gasHasWeeklyTargets) {
-    const gviz = await fetchLiveSpreadsheetGviz(spreadsheetId, seedAccounts).catch(() => null);
-    if (gviz) {
-      if (!gasResult) return gviz;
-      const useGasSummary = gasHasDeptSales && gasHasSmtStats && gasHasWeeklyTargets;
-      return {
-        ...gviz,
-        ...gasResult,
-        masterPenjualanSynced: gasHasDeptSales
-          ? gasResult.masterPenjualanSynced
-          : Boolean(gviz.masterPenjualanSynced),
-        deptSalesByNik: gasHasDeptSales ? gasResult.deptSalesByNik : gviz.deptSalesByNik,
-        smtStatsByNik: gasHasSmtStats ? gasResult.smtStatsByNik : gviz.smtStatsByNik,
-        deptTargets: gasHasDeptTargets ? gasResult.deptTargets : gviz.deptTargets,
-        smtMainTargets:
-          gasResult.smtMainTargets && gasResult.smtMainTargets.length > 0
-            ? gasResult.smtMainTargets
-            : gviz.smtMainTargets,
-        weeklyTargets: gasHasWeeklyTargets ? gasResult.weeklyTargets : gviz.weeklyTargets,
-        weeklyStoreTargets:
-          gasResult.weeklyStoreTargets && gasResult.weeklyStoreTargets.some((n) => n > 0)
-            ? gasResult.weeklyStoreTargets
-            : gviz.weeklyStoreTargets,
-        remoteAccounts:
-          gasResult.remoteAccounts && gasResult.remoteAccounts.length > 0
-            ? gasResult.remoteAccounts
-            : gviz.remoteAccounts,
-        ...(useGasSummary ? {} : { topPerformers: undefined, managerResume: undefined }),
-      };
-    }
+  if (gviz && (!gasHasDeptSales || !gasHasSmtStats || !gasHasDeptTargets || !gasHasWeeklyTargets)) {
+    const useGasSummary = gasHasDeptSales && gasHasSmtStats && gasHasWeeklyTargets;
+    return {
+      ...gviz,
+      ...gasResult,
+      masterPenjualanSynced: gasHasDeptSales
+        ? gasResult.masterPenjualanSynced
+        : Boolean(gviz.masterPenjualanSynced),
+      deptSalesByNik: gasHasDeptSales ? gasResult.deptSalesByNik : gviz.deptSalesByNik,
+      smtStatsByNik: gasHasSmtStats ? gasResult.smtStatsByNik : gviz.smtStatsByNik,
+      deptTargets: gasHasDeptTargets ? gasResult.deptTargets : gviz.deptTargets,
+      smtMainTargets:
+        gasResult.smtMainTargets && gasResult.smtMainTargets.length > 0
+          ? gasResult.smtMainTargets
+          : gviz.smtMainTargets,
+      weeklyTargets: gasHasWeeklyTargets ? gasResult.weeklyTargets : gviz.weeklyTargets,
+      weeklyStoreTargets:
+        gasResult.weeklyStoreTargets && gasResult.weeklyStoreTargets.some((n) => n > 0)
+          ? gasResult.weeklyStoreTargets
+          : gviz.weeklyStoreTargets,
+      remoteAccounts:
+        gasResult.remoteAccounts && gasResult.remoteAccounts.length > 0
+          ? gasResult.remoteAccounts
+          : gviz.remoteAccounts,
+      ...(useGasSummary ? {} : { topPerformers: undefined, managerResume: undefined }),
+    };
   }
 
   return gasResult;
@@ -1219,11 +1242,28 @@ function sanitizePhotoUrl(raw: string | undefined): string | null {
   );
 }
 
+function getSafeCurrentDir(): string {
+  try {
+    const metaUrl = import.meta?.url;
+    if (typeof metaUrl === "string" && metaUrl.startsWith("file:")) {
+      return path.dirname(url.fileURLToPath(metaUrl));
+    }
+  } catch {
+    // Ignore when bundled to CJS (e.g. Vercel serverless) where import.meta.url is undefined
+  }
+  if (typeof __dirname === "string" && __dirname) {
+    return __dirname;
+  }
+  return process.cwd();
+}
+
 function resolveDashboardCsvPath(): string | null {
-  const currentDir = path.dirname(url.fileURLToPath(import.meta.url));
+  const currentDir = getSafeCurrentDir();
   const candidates = [
     path.resolve(process.cwd(), "public", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
     path.resolve(currentDir, "..", "public", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
+    path.resolve(currentDir, "public", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
+    path.resolve(process.cwd(), "dist", "assets", "aistudio", "DASHBOARD_SMT_J370_86dbbb2b"),
   ];
   for (const p of candidates) {
     try {
