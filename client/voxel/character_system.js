@@ -15,24 +15,18 @@ export const AVATAR_OPTIONS = Object.freeze({
     "#9e5e36", // rich chestnut
     "#764226", // deep espresso
     "#522c1a", // warm cacao
-    "#56b8ff", // robo blue (Doraemon)
     "#c5d3de", // robot chrome
     "#8fe0be", // voxel mint
-    "#d7e3fc", // celestial pale
   ]),
   hairStyles: Object.freeze([
     "short",
     "spiky",
-    "anime_spiky",
     "parted",
     "long",
     "ponytail",
     "buns",
-    "odango",
-    "kitsune_ears",
     "curly",
     "mohawk",
-    "pompadour",
     "bob",
     "none",
   ]),
@@ -41,24 +35,15 @@ export const AVATAR_OPTIONS = Object.freeze({
     "#4a3121", // dark espresso
     "#7a4b2a", // warm chestnut
     "#c9823b", // ginger copper
-    "#ffdf4d", // anime golden blonde
     "#e8c468", // golden blonde
-    "#ff6e3a", // fiery anime orange
     "#b8432e", // auburn
-    "#ffffff", // snow white (Gojo/Kakashi)
     "#d8dce3", // silver frost
     "#4c82d4", // cobalt blue
-    "#2ecc71", // emerald green (Zoro)
     "#d95ca3", // berry pink
     "#47b0a3", // seafoam teal
   ]),
   hatStyles: Object.freeze([
     "none",
-    "straw_hat",
-    "shinobi_band",
-    "moon_tiara",
-    "copter_cap",
-    "cyber_helmet",
     "cap",
     "beanie",
     "sunhat",
@@ -87,10 +72,6 @@ export const AVATAR_OPTIONS = Object.freeze({
     "classic",
     "happy",
     "wink",
-    "scar_grin",
-    "kawaii",
-    "blindfold",
-    "sharingan",
     "shades",
     "glasses",
     "visor",
@@ -98,10 +79,6 @@ export const AVATAR_OPTIONS = Object.freeze({
   ]),
   accessories: Object.freeze([
     "none",
-    "katana",
-    "magic_wand",
-    "kunai_pack",
-    "energy_aura",
     "backpack",
     "cape",
     "wings",
@@ -126,11 +103,6 @@ export const AVATAR_OPTIONS = Object.freeze({
     "tee",
     "hoodie",
     "jacket",
-    "pirate_vest",
-    "sailor_uniform",
-    "shinobi_cloak",
-    "sorcerer_coat",
-    "robo_pocket",
     "overalls",
     "striped",
     "suit",
@@ -141,7 +113,6 @@ export const AVATAR_OPTIONS = Object.freeze({
     "#df5246",
     "#58ad52",
     "#f5b82e",
-    "#56b8ff",
     "#47b0a3",
     "#7a56b8",
     "#ec8438",
@@ -161,7 +132,6 @@ export const AVATAR_OPTIONS = Object.freeze({
   bottomColors: Object.freeze([
     "#364d73",
     "#2b303a",
-    "#56b8ff",
     "#6e553e",
     "#cbb894",
     "#3d6b5e",
@@ -182,239 +152,54 @@ export const AVATAR_OPTIONS = Object.freeze({
 });
 
 export const AVATAR_LABELS = Object.freeze({
-  none: "Kosong",
+  none: "None",
   short: "Short",
   spiky: "Spiky",
-  anime_spiky: "Spiky Anime",
   parted: "Parted",
-  long: "Panjang",
+  long: "Long",
   ponytail: "Ponytail",
   buns: "Buns",
-  odango: "Odango Twintail",
-  kitsune_ears: "Kitsune",
-  curly: "Keriting",
+  curly: "Curly",
   mohawk: "Mohawk",
-  pompadour: "Pompadour",
   bob: "Bob",
-  straw_hat: "Topi Jerami",
-  shinobi_band: "Ikat Shinobi",
-  moon_tiara: "Tiara Bulan",
-  copter_cap: "Baling Bambu",
-  cyber_helmet: "Helm Gamer",
-  cap: "Topi Cap",
+  cap: "Cap",
   beanie: "Beanie",
   sunhat: "Sunhat",
-  wizard: "Penyihir",
-  crown: "Mahkota",
-  cowboy: "Koboi",
-  headphones: "Headset",
-  hard_hat: "Helm Kerja",
-  sprout: "Tunas",
-  party: "Pesta",
-  beret: "Baret",
-  classic: "Klasik",
-  happy: "Ceria",
-  wink: "Kedip",
-  scar_grin: "Luka + Grin",
-  kawaii: "Shoujo Sparkle",
-  blindfold: "Blindfold JJK",
-  sharingan: "Mata Crimson",
-  shades: "Kacamata Hitam",
-  glasses: "Kacamata",
-  visor: "Cyber Visor",
+  wizard: "Wizard",
+  crown: "Crown",
+  cowboy: "Cowboy",
+  headphones: "Headphones",
+  hard_hat: "Hard Hat",
+  sprout: "Sprout",
+  party: "Party",
+  beret: "Beret",
+  classic: "Classic",
+  happy: "Happy",
+  wink: "Wink",
+  shades: "Shades",
+  glasses: "Glasses",
+  visor: "Visor",
   starry: "Starry",
-  katana: "Katana",
-  magic_wand: "Tongkat Bintang",
-  kunai_pack: "Scroll Ninja",
-  energy_aura: "Aura Energi",
-  backpack: "Ransel",
-  cape: "Jubah Hero",
-  wings: "Sayap",
-  scarf: "Syal",
-  bowtie: "Dasi Kupu",
-  guitar: "Gitar",
+  backpack: "Backpack",
+  cape: "Cape",
+  wings: "Wings",
+  scarf: "Scarf",
+  bowtie: "Bowtie",
+  guitar: "Guitar",
   jetpack: "Jetpack",
-  tee: "Kaos",
+  tee: "Tee",
   hoodie: "Hoodie",
-  jacket: "Jaket",
-  pirate_vest: "Rompi Bajak Laut",
-  sailor_uniform: "Seragam Sailor",
-  shinobi_cloak: "Jubah Shinobi",
-  sorcerer_coat: "Jas Jujutsu",
-  robo_pocket: "Kantong Ajaib",
+  jacket: "Jacket",
   overalls: "Overalls",
-  striped: "Garis",
-  suit: "Jas Formal",
-  tunic: "Tunik",
+  striped: "Striped",
+  suit: "Suit",
+  tunic: "Tunic",
   jeans: "Jeans",
-  shorts: "Celana Pendek",
+  shorts: "Shorts",
   cuffed: "Cuffed",
-  skirt: "Rok Lipit",
+  skirt: "Skirt",
   cargo: "Cargo",
 });
-
-export const ANIME_GAME_PRESETS = Object.freeze([
-  {
-    id: "luffy",
-    label: "Luffy (One Piece)",
-    tag: "Anime",
-    appearance: {
-      skin: "#eab586",
-      hairStyle: "short",
-      hairColor: "#242024",
-      hatStyle: "straw_hat",
-      hatColor: "#df5246",
-      eyeStyle: "scar_grin",
-      accessory: "none",
-      accessoryColor: "#f4c44e",
-      topStyle: "pirate_vest",
-      topColor: "#df5246",
-      bottomStyle: "cuffed",
-      bottomColor: "#364d73",
-      shoeColor: "#8f5e36",
-    },
-  },
-  {
-    id: "zoro",
-    label: "Zoro (One Piece)",
-    tag: "Anime",
-    appearance: {
-      skin: "#eab586",
-      hairStyle: "anime_spiky",
-      hairColor: "#2ecc71",
-      hatStyle: "shinobi_band",
-      hatColor: "#2d323b",
-      eyeStyle: "scar_grin",
-      accessory: "katana",
-      accessoryColor: "#2ecc71",
-      topStyle: "tunic",
-      topColor: "#3d6b5e",
-      bottomStyle: "cargo",
-      bottomColor: "#2b303a",
-      shoeColor: "#262930",
-    },
-  },
-  {
-    id: "naruto",
-    label: "Naruto (Naruto)",
-    tag: "Anime",
-    appearance: {
-      skin: "#f4cba6",
-      hairStyle: "anime_spiky",
-      hairColor: "#ffdf4d",
-      hatStyle: "shinobi_band",
-      hatColor: "#2f5696",
-      eyeStyle: "happy",
-      accessory: "kunai_pack",
-      accessoryColor: "#df5246",
-      topStyle: "shinobi_cloak",
-      topColor: "#ec8438",
-      bottomStyle: "cargo",
-      bottomColor: "#ec8438",
-      shoeColor: "#262930",
-    },
-  },
-  {
-    id: "akatsuki",
-    label: "Akatsuki (Naruto)",
-    tag: "Anime",
-    appearance: {
-      skin: "#fae0cb",
-      hairStyle: "parted",
-      hairColor: "#242024",
-      hatStyle: "shinobi_band",
-      hatColor: "#2d323b",
-      eyeStyle: "sharingan",
-      accessory: "kunai_pack",
-      accessoryColor: "#df5246",
-      topStyle: "shinobi_cloak",
-      topColor: "#2d323b",
-      bottomStyle: "jeans",
-      bottomColor: "#2b303a",
-      shoeColor: "#262930",
-    },
-  },
-  {
-    id: "sailor_moon",
-    label: "Sailor Moon",
-    tag: "Anime",
-    appearance: {
-      skin: "#fae0cb",
-      hairStyle: "odango",
-      hairColor: "#ffdf4d",
-      hatStyle: "moon_tiara",
-      hatColor: "#f5b82e",
-      eyeStyle: "kawaii",
-      accessory: "magic_wand",
-      accessoryColor: "#ec8db0",
-      topStyle: "sailor_uniform",
-      topColor: "#2f5696",
-      bottomStyle: "skirt",
-      bottomColor: "#2f5696",
-      shoeColor: "#df5246",
-    },
-  },
-  {
-    id: "doraemon",
-    label: "Doraemon",
-    tag: "Anime",
-    appearance: {
-      skin: "#56b8ff",
-      hairStyle: "none",
-      hairColor: "#242024",
-      hatStyle: "copter_cap",
-      hatColor: "#f5b82e",
-      eyeStyle: "happy",
-      accessory: "none",
-      accessoryColor: "#df5246",
-      topStyle: "robo_pocket",
-      topColor: "#56b8ff",
-      bottomStyle: "jeans",
-      bottomColor: "#56b8ff",
-      shoeColor: "#fcfaf5",
-    },
-  },
-  {
-    id: "gojo",
-    label: "Gojo (JJK)",
-    tag: "Anime",
-    appearance: {
-      skin: "#fae0cb",
-      hairStyle: "anime_spiky",
-      hairColor: "#ffffff",
-      hatStyle: "none",
-      hatColor: "#2d323b",
-      eyeStyle: "blindfold",
-      accessory: "energy_aura",
-      accessoryColor: "#4c82d4",
-      topStyle: "sorcerer_coat",
-      topColor: "#2d323b",
-      bottomStyle: "jeans",
-      bottomColor: "#2b303a",
-      shoeColor: "#262930",
-    },
-  },
-  {
-    id: "cyber_gamer",
-    label: "Cyber Hero (Game)",
-    tag: "Game",
-    appearance: {
-      skin: "#d99866",
-      hairStyle: "short",
-      hairColor: "#47b0a3",
-      hatStyle: "cyber_helmet",
-      hatColor: "#4c82d4",
-      eyeStyle: "visor",
-      accessory: "jetpack",
-      accessoryColor: "#4c82d4",
-      topStyle: "jacket",
-      topColor: "#2d323b",
-      bottomStyle: "cargo",
-      bottomColor: "#2b303a",
-      shoeColor: "#47b0a3",
-    },
-  },
-]);
 
 function sanitizeName(val) {
   if (typeof val !== "string") return "";
@@ -591,8 +376,6 @@ function mixHex(hexA, hexB, t) {
 }
 
 const FULL_COVER_HATS = new Set([
-  "straw_hat",
-  "cyber_helmet",
   "cap",
   "beanie",
   "sunhat",
@@ -602,7 +385,7 @@ const FULL_COVER_HATS = new Set([
   "beret",
 ]);
 
-const TOP_CROWN_HATS = new Set(["crown", "party", "moon_tiara", "copter_cap"]);
+const TOP_CROWN_HATS = new Set(["crown", "party"]);
 
 // ---------------- Micro-Voxel Sculpting ----------------
 
@@ -683,58 +466,6 @@ function sculptTorsoVox(a) {
     v.box(-1, 7, 2, 1, 10, 3, skinNeck);
     v.box(-4, 2, -3, 4, 4, 3, "#5c3b22");
     v.box(-1, 2, 2, 1, 4, 3, "#f4c44e");
-  } else if (a.topStyle === "pirate_vest") {
-    // Open pirate sleeveless vest revealing chest & waist sash
-    v.box(-4, 2, -2, 4, 10, 3, skinNeck);
-    v.box(-4, 2, -2, -1, 10, 3, top);
-    v.box(1, 2, -2, 4, 10, 3, top);
-    v.box(-4, 2, -3, 4, 10, -1, top);
-    v.box(-1, 8, 2, 1, 10, 3, skinNeck);
-    // Yellow waist sash
-    v.box(-4, 0, -3, 4, 2, 3, "#f5b82e");
-    v.put(-2, 8, 2, "#f5b82e");
-    v.put(2, 8, 2, "#f5b82e");
-  } else if (a.topStyle === "sailor_uniform") {
-    // Sailor Moon collar + crimson chest ribbon bow + white bodice
-    v.box(-4, 0, -2, 4, 10, 3, "#fcfaf5");
-    v.box(-4, 0, -2, 4, 1, 3, "#d8e2eb");
-    v.box(-4, 7, -3, 4, 10, -1, top);
-    v.box(-4, 8, 2, -1, 10, 3, top);
-    v.box(1, 8, 2, 4, 10, 3, top);
-    // Crimson front bow & golden brooch
-    v.box(-2, 6, 2, 2, 8, 3, "#df5246");
-    v.put(0, 7, 2, "#f4c44e");
-  } else if (a.topStyle === "shinobi_cloak") {
-    // Shinobi high-collar cloak (Naruto flame coat / Akatsuki red clouds)
-    const isAkatsuki = top.toLowerCase() === "#2d323b" || top.toLowerCase() === "#242024";
-    v.box(-4, 0, -3, 4, 10, 3, top);
-    v.box(-4, 9, -4, 4, 11, 2, topDark);
-    if (isAkatsuki) {
-      // Crimson Akatsuki cloud motifs & zipper placket
-      v.box(0, 1, 2, 1, 10, 3, "#b8432e");
-      v.box(-3, 5, 2, -1, 6, 3, "#df5246", 0.5);
-      v.box(1, 2, 2, 3, 3, 3, "#df5246", 0.5);
-      v.box(-2, 3, -4, 2, 5, -3, "#df5246", 0.5);
-    } else {
-      // Flame hem & black zipper core
-      v.box(-1, 1, 2, 1, 10, 3, "#262930");
-      v.box(-4, 0, -3, 4, 1, 3, "#df5246");
-      v.box(-3, 7, 2, -2, 8, 3, "#f4c44e");
-    }
-  } else if (a.topStyle === "sorcerer_coat") {
-    // Jujutsu Kaisen dark high-collar uniform + golden swirl button
-    v.box(-4, 0, -2, 4, 10, 3, top);
-    v.box(-3, 9, -3, 3, 11, 2, topDark);
-    v.box(-1, 1, 2, 1, 10, 3, topDark);
-    v.put(0, 9, 2, "#f4c44e");
-    v.put(0, 6, 2, "#f4c44e");
-  } else if (a.topStyle === "robo_pocket") {
-    // Doraemon white belly circle + 4D dimensional pocket + red collar & golden bell!
-    v.box(-4, 0, -2, 4, 10, 3, top);
-    v.box(-3, 1, 2, 3, 8, 3, "#fcfaf5");
-    v.box(-2, 2, 2, 2, 4, 3, "#d8e2eb");
-    v.box(-4, 9, -3, 4, 10, 3, "#df5246");
-    v.box(-1, 8, 2, 1, 9, 3, "#f4c44e", 0.45);
   }
 
   // Pleated skirt waist flare so skirt looks seamless across hip joint
@@ -780,6 +511,7 @@ function sculptTorsoVox(a) {
   } else if (a.accessory === "scarf") {
     v.box(-4, 8, -3, 4, 10, 3, acc);
     v.box(-4, 9, -3, 4, 10, 3, accLight);
+    // Hanging knit tail on front left chest (flush z <= 3)
     v.box(1, 3, 2, 3, 9, 3, acc);
     v.box(1, 3, 2, 3, 4, 3, accLight);
   } else if (a.accessory === "bowtie") {
@@ -787,15 +519,18 @@ function sculptTorsoVox(a) {
     v.box(1, 8, 2, 3, 10, 3, acc);
     v.box(-1, 8, 2, 1, 9, 3, accDark);
   } else if (a.accessory === "guitar") {
+    // Diagonal strap across chest (flush z <= 3)
     for (let i = 0; i < 7; i++) {
       v.box(-3 + i, 3 + i, 2, -2 + i, 4 + i, 3, "#4a3121");
     }
+    // Guitar body on back + angled neck
     v.roundedBox(-4, 1, -5, 2, 7, -2, 1.2, acc);
     v.box(-2, 3, -5, 0, 5, -4, "#1e2026");
     v.box(-1, 6, -4, 1, 9, -3, "#c9935b");
     v.box(0, 8, -4, 3, 11, -3, "#8f5e36");
     v.box(1, 10, -4, 3, 12, -3, accDark);
   } else if (a.accessory === "jetpack") {
+    // Twin cylinders + center core + glowing thruster nozzles
     v.box(-4, 3, -6, -1, 9, -2, acc);
     v.box(1, 3, -6, 4, 9, -2, acc);
     v.box(-1, 4, -5, 1, 8, -2, "#b4c0cc");
@@ -805,41 +540,9 @@ function sculptTorsoVox(a) {
     v.box(2, 2, -5, 3, 3, -3, "#3b4048");
     v.box(-3, 1, -5, -2, 2, -3, "#ff7426", 1.25);
     v.box(2, 1, -5, 3, 2, -3, "#ff7426", 1.25);
+    // Harness straps (flush z <= 3)
     v.box(-4, 4, 2, -3, 10, 3, "#3b4048");
     v.box(3, 4, 2, 4, 10, 3, "#3b4048");
-  } else if (a.accessory === "katana") {
-    // Slanted katana blade & scabbard across back + sash
-    for (let i = 0; i < 8; i++) {
-      v.box(-4 + i, 0 + i, 2, -3 + i, 1 + i, 3, accDark);
-    }
-    for (let i = 0; i < 11; i++) {
-      v.box(-5 + i, -2 + i, -4, -4 + i, -1 + i, -3, i < 8 ? "#232730" : "#e8edf2");
-    }
-    v.box(2, 7, -5, 4, 8, -2, "#f4c44e");
-    v.box(4, 9, -5, 6, 11, -3, acc);
-  } else if (a.accessory === "magic_wand") {
-    // Sailor Moon crescent star scepter on back + waist ribbon
-    v.box(-3, 0, -4, -1, 10, -3, accLight);
-    v.box(-4, 10, -5, 0, 12, -2, "#f4c44e", 0.9);
-    v.put(-2, 11, -3, "#df5246", 1.1);
-    v.box(-2, 0, -4, 2, 2, -2, acc);
-  } else if (a.accessory === "kunai_pack") {
-    // Large shinobi summoning scroll across back + waist kunai pouch
-    v.box(-5, 2, -5, 5, 5, -2, acc);
-    v.box(-4, 3, -5, 4, 4, -2, "#fcfaf5");
-    v.box(-6, 2, -5, -5, 5, -2, "#232730");
-    v.box(5, 2, -5, 6, 5, -2, "#232730");
-    v.box(3, 0, -2, 5, 3, 1, "#2d323b");
-  } else if (a.accessory === "energy_aura") {
-    // Glowing anime/cursed energy flame fins around shoulders & back
-    for (const dir of [-1, 1]) {
-      const bx = (x0, x1) => (dir === 1 ? [x0, x1] : [-x1, -x0]);
-      const [a0, a1] = bx(4, 7);
-      v.box(a0, 3, -4, a1, 11, -2, acc, 1.1);
-      const [b0, b1] = bx(6, 9);
-      v.box(b0, 6, -5, b1, 13, -3, accLight, 1.25);
-    }
-    v.box(-3, 4, -5, 3, 12, -3, acc, 0.9);
   }
 
   return v;
@@ -968,51 +671,6 @@ function sculptHeadVox(a) {
           v.box(-4, 7, 3, 4, 8, 5, hairLight);
           v.box(-4, 8, -4, 4, 10, 4, hairLight);
         }
-      } else if (a.hairStyle === "anime_spiky") {
-        // Layered wild anime spikes (Naruto / Gojo / Goku)
-        v.box(-4, 2, -6, 4, 7, -4, hairDark);
-        v.box(-5, 4, -4, -4, 8, 3, hair);
-        v.box(4, 4, -4, 5, 8, 3, hair);
-        if (!fullCover) {
-          v.box(-4, 7, 3, 4, 8, 5, hairLight);
-          v.box(-4, 8, -4, 4, 10, 4, hair);
-          v.box(-5, 9, -2, -2, 12, 2, hairLight);
-          v.box(2, 9, -2, 5, 12, 2, hairLight);
-          v.box(-2, 10, -4, 2, 13, 1, hairLight);
-          v.box(-1, 11, 1, 1, 13, 3, hair);
-          v.put(-4, 7, 5, hairLight);
-          v.put(3, 7, 5, hairLight);
-        }
-      } else if (a.hairStyle === "odango") {
-        // Sailor Moon twin buns + sweeping twin tails!
-        v.box(-4, 7, 3, 4, 8, 5, hair);
-        v.box(-4, 8, -4, 4, 9, 4, hairLight);
-        v.box(-6, 7, -2, -3, 10, 1, hairLight);
-        v.box(3, 7, -2, 6, 10, 1, hairLight);
-        v.put(-5, 8, 1, "#df5246");
-        v.put(4, 8, 1, "#df5246");
-        v.box(-7, -3, -3, -5, 8, -1, hair);
-        v.box(5, -3, -3, 7, 8, -1, hair);
-        v.box(-7, -4, -3, -6, 1, -1, hairLight);
-        v.box(6, -4, -3, 7, 1, -1, hairLight);
-      } else if (a.hairStyle === "kitsune_ears") {
-        // Anime fox / cat ears + fluffy bangs
-        v.box(-5, 2, -4, -4, 7, 3, hair);
-        v.box(4, 2, -4, 5, 7, 3, hair);
-        if (!fullCover) {
-          v.box(-4, 7, 3, 4, 8, 5, hair);
-          v.box(-4, 8, -4, 4, 9, 4, hairLight);
-          v.box(-4, 9, -1, -2, 12, 2, hair);
-          v.box(2, 9, -1, 4, 12, 2, hair);
-          v.box(-3, 10, 1, -2, 11, 2, "#ec8db0");
-          v.box(2, 10, 1, 3, 11, 2, "#ec8db0");
-        }
-      } else if (a.hairStyle === "pompadour") {
-        v.box(-4, 3, -5, 4, 7, -4, hairDark);
-        if (!fullCover) {
-          v.box(-3, 7, -3, 3, 11, 5, hair);
-          v.box(-2, 9, 3, 2, 12, 7, hairLight);
-        }
       }
     }
   }
@@ -1023,38 +681,6 @@ function sculptHeadVox(a) {
     v.box(-3, 10, -3, 3, 11, 3, hatLight);
     v.box(-4, 7, 4, 4, 8, 7, hatDark);
     v.box(-1, 8, 4, 1, 9, 5, "#fcfaf5");
-  } else if (a.hatStyle === "straw_hat") {
-    // Iconic Straw Hat (Luffy Topi Jerami) with bold crimson ribbon
-    v.cylinderAxis("y", 0, 0, 7, 8, 7.6, "#f4d06f");
-    v.cylinderAxis("y", 0, 0, 8, 9, 4.7, hat);
-    v.cylinderAxis("y", 0, 0, 9, 11, 4.3, "#f4d06f");
-    v.cylinderAxis("y", 0, 0, 11, 12, 3.3, "#ffe494");
-  } else if (a.hatStyle === "shinobi_band") {
-    // Konoha shinobi forehead protector with steel plate + back ribbon tails
-    v.box(-5, 7, -5, 5, 9, 5, hat);
-    v.box(-3, 7, 4, 3, 9, 5, "#cdd6df");
-    v.put(-1, 8, 5, "#232730");
-    v.put(1, 8, 5, "#232730");
-    v.box(-2, 4, -6, -1, 8, -5, hatDark);
-    v.box(1, 3, -6, 2, 8, -5, hatDark);
-  } else if (a.hatStyle === "moon_tiara") {
-    // Golden Sailor Moon tiara & glowing gem
-    v.box(-4, 7, 3, 4, 8, 5, "#f4c44e");
-    v.box(-2, 8, 4, 2, 10, 5, "#f4c44e");
-    v.put(0, 8, 5, "#df5246", 0.9);
-    v.box(-5, 7, -4, 5, 8, 3, "#f4c44e");
-  } else if (a.hatStyle === "copter_cap") {
-    // Doraemon Take-Copter (Bamboo Copter!)
-    v.box(-1, 8, -1, 1, 10, 1, "#f4c44e");
-    v.box(0, 10, 0, 1, 13, 1, "#d9773b");
-    v.box(-5, 12, -1, 5, 13, 1, hat);
-    v.box(-1, 12, -5, 1, 13, 5, hatLight);
-  } else if (a.hatStyle === "cyber_helmet") {
-    // Futuristic Gaming Hero helmet + glowing side fins
-    v.box(-5, 6, -5, 5, 11, 5, hat);
-    v.box(-4, 10, -4, 4, 12, 4, hatLight);
-    v.box(-6, 4, -2, -5, 9, 1, "#5ce6db", 0.85);
-    v.box(5, 4, -2, 6, 9, 1, "#5ce6db", 0.85);
   } else if (a.hatStyle === "beanie") {
     v.box(-5, 7, -5, 5, 9, 5, hatDark);
     v.box(-4, 9, -4, 4, 11, 4, hat);
@@ -1140,16 +766,20 @@ function sculptHeadVox(a) {
         : shadeHex(browBase, 0.62)
       : browBase;
 
+  // Outer rosy cheek warmth (leaves mid-face row y = 3 crisp between eyes and mouth)
   v.put(-4, 3, 3, skinWarm);
   v.put(3, 3, 3, skinWarm);
 
   if (a.eyeStyle === "classic") {
+    // Expressive eyebrows (y = 6)
     v.box(-3, 6, 3, -1, 7, 4, browCol);
     v.box(1, 6, 3, 3, 7, 4, browCol);
+    // Bold 2x2 eyes with crisp white sclera + deep pupil (x[-3..-1] and x[1..3], y[4..6])
     v.box(-3, 4, 3, -2, 6, 4, whiteEye);
     v.box(-2, 4, 3, -1, 6, 4, darkEye);
     v.box(1, 4, 3, 2, 6, 4, darkEye);
     v.box(2, 4, 3, 3, 6, 4, whiteEye);
+    // Clean, friendly curved smile with soft upturned dimple corners (y = 1..3)
     const cornerCol = skinLum < 0.34 ? "#181015" : mixHex(skin, mouthCol, 0.72);
     v.box(-2, 1, 3, 2, 2, 4, mouthCol);
     v.put(-3, 2, 3, cornerCol);
@@ -1157,49 +787,8 @@ function sculptHeadVox(a) {
     if (skinLum < 0.34) {
       v.box(-1, 1, 3, 1, 2, 4, tongueCol);
     }
-  } else if (a.eyeStyle === "scar_grin") {
-    // Determined anime brows, eyes, iconic cheek scar, and wide toothy grin!
-    v.box(-3, 6, 3, -1, 7, 4, browCol);
-    v.box(1, 6, 3, 3, 7, 4, browCol);
-    v.box(-3, 4, 3, -2, 6, 4, whiteEye);
-    v.box(-2, 4, 3, -1, 6, 4, darkEye);
-    v.box(1, 4, 3, 2, 6, 4, darkEye);
-    v.box(2, 4, 3, 3, 6, 4, whiteEye);
-    // Cheek scar (-X)
-    v.put(-3, 3, 3, "#7a2c24");
-    v.put(-2, 2, 3, "#7a2c24");
-    // Big cheerful anime grin
-    v.box(-3, 1, 3, 3, 3, 4, whiteEye);
-    v.box(-3, 1, 3, 3, 2, 4, mouthCol);
-    v.box(-2, 2, 3, 2, 3, 4, whiteEye);
-  } else if (a.eyeStyle === "kawaii") {
-    // Big sparkling shoujo anime eyes (Sailor Moon)
-    v.box(-3, 6, 3, -1, 7, 4, browCol);
-    v.box(1, 6, 3, 3, 7, 4, browCol);
-    v.box(-3, 4, 3, -1, 6, 4, "#24479b");
-    v.box(1, 4, 3, 3, 6, 4, "#24479b");
-    v.put(-3, 5, 3, whiteEye, 0.9);
-    v.put(2, 5, 3, whiteEye, 0.9);
-    v.put(-4, 3, 3, "#f27996");
-    v.put(3, 3, 3, "#f27996");
-    v.box(-2, 1, 3, 2, 2, 4, "#df5268");
-  } else if (a.eyeStyle === "blindfold") {
-    // Iconic Gojo JJK opaque black blindfold + confident grin
-    v.box(-5, 4, 3, 5, 7, 5, "#11131a");
-    v.box(-4, 4, -4, 4, 7, 3, "#11131a");
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.put(1, 2, 3, whiteEye);
-    v.put(2, 2, 3, mouthCol);
-  } else if (a.eyeStyle === "sharingan") {
-    // Fierce crimson anime eyes
-    v.box(-3, 6, 3, -1, 7, 4, browCol);
-    v.box(1, 6, 3, 3, 7, 4, browCol);
-    v.box(-3, 4, 3, -1, 6, 4, "#df2929", 0.95);
-    v.box(1, 4, 3, 3, 6, 4, "#df2929", 0.95);
-    v.put(-2, 5, 3, darkEye);
-    v.put(2, 5, 3, darkEye);
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
   } else if (a.eyeStyle === "happy") {
+    // Symmetric joyful ^ ^ arches (clear on both fair and deep espresso skin tones)
     const happyEyeCol = skinLum < 0.34 ? "#0b0d13" : darkEye;
     if (skinLum < 0.36) {
       const lidHighlight = shadeHex(skin, 1.36);
@@ -1212,20 +801,24 @@ function sculptHeadVox(a) {
     v.box(1, 5, 3, 3, 6, 4, happyEyeCol);
     v.put(0, 4, 3, mixHex(skin, happyEyeCol, 0.55));
     v.put(3, 4, 3, happyEyeCol);
+    // Big cheerful open toothy grin (y = 1..3)
     v.box(-2, 2, 3, 2, 3, 4, whiteEye);
     v.box(-2, 1, 3, 2, 2, 4, mouthCol);
     v.box(-1, 1, 3, 1, 2, 4, tongueCol);
   } else if (a.eyeStyle === "wink") {
+    // Winking left eye (-X) + raised brow, open 2x2 right eye (+X)
     v.box(-3, 6, 3, -1, 7, 4, browCol);
     v.box(-3, 4, 3, -1, 5, 4, darkEye);
     v.put(-3, 5, 3, darkEye);
     v.box(1, 6, 3, 3, 7, 4, browCol);
     v.box(1, 4, 3, 2, 6, 4, darkEye);
     v.box(2, 4, 3, 3, 6, 4, whiteEye);
+    // Cheeky asymmetric smirk with tooth gleam
     v.box(-2, 1, 3, 2, 2, 4, mouthCol);
     v.put(1, 2, 3, whiteEye);
     v.put(2, 2, 3, mouthCol);
   } else if (a.eyeStyle === "shades") {
+    // Cool 3D wrap-around sunglasses (y = 4..6, z = 4..5)
     v.box(-4, 5, 4, 4, 6, 5, "#15171d");
     v.box(-4, 4, 4, -1, 6, 5, "#232730");
     v.box(1, 4, 4, 4, 6, 5, "#232730");
@@ -1233,10 +826,12 @@ function sculptHeadVox(a) {
     v.put(2, 5, 4, "#6fb7f0");
     v.box(-5, 5, 0, -4, 6, 5, "#15171d");
     v.box(4, 5, 0, 5, 6, 5, "#15171d");
+    // Confident cool smirk with tooth glint
     v.box(-2, 1, 3, 2, 2, 4, mouthCol);
     v.put(1, 2, 3, whiteEye);
     v.put(2, 2, 3, mouthCol);
   } else if (a.eyeStyle === "glasses") {
+    // Unobstructed 2x2 eyes on face + sleek 3D glasses frames around them
     v.box(-3, 4, 3, -2, 6, 4, whiteEye);
     v.box(-2, 4, 3, -1, 6, 4, darkEye);
     v.box(1, 4, 3, 2, 6, 4, darkEye);
@@ -1249,6 +844,7 @@ function sculptHeadVox(a) {
     v.box(3, 4, 4, 4, 6, 5, frameCol);
     v.box(-5, 5, 0, -4, 6, 5, frameCol);
     v.box(4, 5, 0, 5, 6, 5, frameCol);
+    // Warm friendly smile
     const cornerCol = skinLum < 0.34 ? "#181015" : mixHex(skin, mouthCol, 0.72);
     v.box(-2, 1, 3, 2, 2, 4, mouthCol);
     v.put(-3, 2, 3, cornerCol);
@@ -1257,14 +853,17 @@ function sculptHeadVox(a) {
       v.box(-1, 1, 3, 1, 2, 4, tongueCol);
     }
   } else if (a.eyeStyle === "visor") {
+    // Glowing cyber visor (y = 4..6, z = 4..5)
     v.box(-5, 4, 2, 5, 6, 5, "#232730");
     v.box(-4, 4, 4, 4, 6, 5, "#5ce6db", 1.15);
     v.box(-3, 5, 4, 2, 6, 5, "#ffffff", 1.25);
+    // Crisp cyber grin
     v.box(-2, 1, 3, 2, 2, 4, mouthCol);
     v.box(-1, 2, 3, 1, 3, 4, whiteEye);
     v.put(-2, 2, 3, mouthCol);
     v.put(1, 2, 3, mouthCol);
   } else if (a.eyeStyle === "starry") {
+    // Big sparkly anime-voxel eyes + brows + excited smile
     v.box(-3, 6, 3, -1, 7, 4, browCol);
     v.box(1, 6, 3, 3, 7, 4, browCol);
     v.box(-3, 4, 3, -1, 6, 4, "#1b1f33");
@@ -1289,21 +888,13 @@ function sculptArmVox(a, isLeft) {
   const x0 = isLeft ? -1 : -2;
   const x1 = isLeft ? 2 : 1;
 
-  if (a.topStyle === "tee" || a.topStyle === "overalls" || a.topStyle === "pirate_vest") {
+  if (a.topStyle === "tee" || a.topStyle === "overalls") {
     const sleeveCol =
-      a.topStyle === "pirate_vest"
-        ? skin
-        : a.topStyle === "overalls" && top.toLowerCase() === a.bottomColor.toLowerCase()
-          ? "#fcfaf5"
-          : top;
+      a.topStyle === "overalls" && top.toLowerCase() === a.bottomColor.toLowerCase()
+        ? "#fcfaf5"
+        : top;
     v.box(x0, -4, -1, x1, 1, 2, sleeveCol);
     v.box(x0, -8, -1, x1, -4, 2, skin);
-  } else if (a.topStyle === "sailor_uniform") {
-    v.box(x0, -3, -1, x1, 1, 2, "#fcfaf5");
-    v.box(x0, -8, -1, x1, -3, 2, skin);
-  } else if (a.topStyle === "robo_pocket") {
-    v.box(x0, -6, -1, x1, 1, 2, top);
-    v.box(x0, -8, -1, x1, -6, 2, "#fcfaf5");
   } else if (a.topStyle === "striped") {
     const stripeAlt = top === "#fcfaf5" ? "#2f5696" : "#fcfaf5";
     v.box(x0, -5, -1, x1, 1, 2, top);
@@ -1319,7 +910,7 @@ function sculptArmVox(a, isLeft) {
     v.box(x0, -6, -1, x1, -5, 2, topDark);
     v.box(x0, -8, -1, x1, -6, 2, skin);
   } else {
-    // hoodie, jacket, shinobi_cloak, sorcerer_coat
+    // hoodie & jacket
     v.box(x0, -5, -1, x1, 1, 2, top);
     v.box(x0, -6, -1, x1, -5, 2, topDark);
     v.box(x0, -8, -1, x1, -6, 2, skin);
@@ -1433,9 +1024,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   let fpMode = false;
   let gaitPhase = 0;
   let smoothBodyLift = 0;
-  let smoothBodyPitch = 0;
   let smoothTorsoRx = 0;
-  let smoothTorsoRy = 0;
   let smoothLeftLegRx = 0;
   let smoothRightLegRx = 0;
   let smoothLeftArmRx = 0;
@@ -1443,57 +1032,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   let smoothRightArmRx = 0;
   let smoothRightArmRy = 0;
   let smoothRightArmRz = 0;
-
-  const heldItemMount = new THREE.Group();
-  heldItemMount.name = "heldItemMount";
-  heldItemMount.position.set(0, -6.4 * vs, 1.4 * vs);
-  rightArm.add(heldItemMount);
-  let heldItemKey = "";
-
-  function setHeldFoodItem(spec = null) {
-    const key = spec ? `${spec.category || ""}|${spec.id || ""}|${spec.name || ""}` : "";
-    if (key === heldItemKey) return;
-    heldItemKey = key;
-    disposeObjectGeometries(heldItemMount);
-    if (!spec) return;
-
-    const hv = new Vox(771);
-    const idLower = String(spec.id || spec.name || "").toLowerCase();
-    if (spec.category === "minuman") {
-      const liquid = idLower.includes("matcha")
-        ? "#5fd17a"
-        : idLower.includes("mojito")
-          ? "#ffb347"
-          : idLower.includes("boba")
-            ? "#d49b63"
-            : "#a8683b";
-      // Iced cup + cream foam + straw
-      hv.box(-1, 0, -1, 1, 3, 1, "#f2f7fa");
-      hv.box(-1, 0, -1, 1, 2, 1, liquid);
-      hv.box(-1, 3, -1, 1, 3, 1, "#ffffff");
-      hv.put(0, 4, 0, "#38bdf8", 0.7);
-      hv.put(0, 5, 0, "#38bdf8", 0.7);
-    } else if (idLower.includes("burger")) {
-      // Brioche burger stack
-      hv.box(-2, 0, -2, 2, 1, 2, "#e5b064");
-      hv.box(-2, 1, -2, 2, 2, 2, "#5c341e");
-      hv.box(-2, 2, -2, 2, 2, 2, "#ffd166");
-      hv.box(-2, 3, -2, 2, 4, 2, "#e89f48");
-    } else {
-      // Warm ceramic bowl / plate + appetizing ramen/nasi goreng + garnish
-      hv.box(-2, 0, -2, 2, 1, 2, "#fcfaf5");
-      hv.box(-2, 1, -2, 2, 2, 2, idLower.includes("ramen") ? "#ffcf5c" : "#df8b46");
-      hv.put(-1, 2, 0, "#58ad52");
-      hv.put(1, 2, 0, "#df5246");
-      hv.box(0, 2, 1, 0, 4, 3, "#8f5e36");
-    }
-    const mesh = buildVoxelMesh(hv, {
-      scale: vs * 1.18,
-      depthLayer: 4,
-      castShadow: false,
-    });
-    heldItemMount.add(mesh);
-  }
 
   function rebuildParts(cleanApp) {
     disposeObjectGeometries(torsoPivot);
@@ -1535,7 +1073,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     });
     rArmMesh.position.set(-0.18 * s, 0, -0.25 * s);
     rightArm.add(rArmMesh);
-    rightArm.add(heldItemMount);
 
     const lLegMesh = buildVoxelMesh(sculptLegVox(cleanApp, true), {
       scale: vs,
@@ -1587,9 +1124,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     anim = "idle",
     jumpY = 0,
     waveTimer = 0,
-    emoteKind = "",
-    emoteProgress = 0,
-    thrillHandsUp = false,
     isFirstPerson,
   } = {}) {
     const safeDt = Math.max(0.0005, Math.min(0.1, Number(dt) || 0.016));
@@ -1606,24 +1140,21 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       headPivot.rotation.x = 0;
     }
 
-    const activeAnim = emoteKind || anim;
-    const isSeated = activeAnim === "sit" || activeAnim === "ride" || activeAnim === "eat" || activeAnim === "drink";
-    const isJumping = !isSeated && (activeAnim === "jump" || jumpY > 0.03);
-    const isWaving = waveTimer > 0 || activeAnim === "wave";
+    const isSeated = anim === "sit" || anim === "ride";
+    const isJumping = !isSeated && (anim === "jump" || jumpY > 0.03);
+    const isWaving = waveTimer > 0 || anim === "wave";
     const effSpeed = isSeated
       ? 0
-      : Math.max(0, Number(speed) || (activeAnim === "run" ? 8.2 : activeAnim === "walk" ? 4.6 : 0));
+      : Math.max(0, Number(speed) || (anim === "run" ? 8.2 : anim === "walk" ? 4.6 : 0));
     const moveFactor = Math.min(1.35, effSpeed / 5.4);
-    const isSprinting = !isSeated && (activeAnim === "run" || effSpeed > 6.4);
+    const isSprinting = !isSeated && (anim === "run" || effSpeed > 6.4);
 
     if (moveFactor > 0.04 && !isJumping) {
       gaitPhase += safeDt * (6.8 + effSpeed * 0.85);
     }
 
     let goalBodyLift = 0;
-    let goalBodyPitch = 0;
     let goalTorsoRx = 0;
-    let goalTorsoRy = 0;
     let goalLLegRx = 0;
     let goalRLegRx = 0;
     let goalLArmRx = 0;
@@ -1632,87 +1163,22 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     let goalRArmRy = 0;
     let goalRArmRz = -0.04;
 
-    if (activeAnim === "eat" || activeAnim === "drink") {
-      // Dining seat pose: seated comfortably, right arm brings food/drink to mouth
-      const biteWave = Math.max(0, Math.sin(t * 9.0));
+    if (isSeated) {
+      // Legs bent forward (-1.35 rad swings -Y limb toward +Z), hips lowered neatly onto seat
       goalBodyLift = -1.15 * s;
       goalLLegRx = -1.35;
       goalRLegRx = -1.35;
-      goalLArmRx = -0.45;
-      goalLArmRz = 0.08;
-      if (fpMode) {
-        goalRArmRx = activeAnim === "drink" ? -1.45 - biteWave * 0.32 : -1.25 - biteWave * 0.45;
-        goalRArmRy = 0.25;
-        goalRArmRz = 0.14;
-      } else {
-        goalRArmRx = activeAnim === "drink" ? -1.72 - biteWave * 0.28 : -1.45 - biteWave * 0.38;
-        goalRArmRy = 0.22;
-        goalRArmRz = 0.18;
-      }
-      goalTorsoRx = activeAnim === "drink" ? -0.1 * biteWave : 0.08 * biteWave;
-    } else if (isSeated) {
-      goalBodyLift = -1.15 * s;
-      goalLLegRx = -1.35;
-      goalRLegRx = -1.35;
-      if (thrillHandsUp) {
-        goalLArmRx = -2.65 + Math.sin(t * 10) * 0.14;
-        goalRArmRx = -2.65 + Math.cos(t * 10) * 0.14;
-        goalLArmRz = 0.34;
-        goalRArmRz = -0.34;
-      } else {
-        goalLArmRx = -0.42;
-        goalRArmRx = -0.42;
-        goalLArmRz = 0.06;
-        goalRArmRz = -0.06;
-      }
-    } else if (activeAnim === "dance") {
-      // Energetic gaming groove dance
-      const beat = t * 9.5;
-      const groove = Math.sin(beat);
-      goalBodyLift = Math.abs(Math.cos(beat)) * 0.085;
-      goalTorsoRx = 0.08 * Math.sin(beat * 2);
-      goalTorsoRy = 0.24 * groove;
-      goalLLegRx = groove * 0.45;
-      goalRLegRx = -groove * 0.45;
-      goalLArmRx = -1.6 + groove * 0.65;
-      goalRArmRx = -1.6 - groove * 0.65;
-      goalLArmRz = 0.38 + groove * 0.18;
-      goalRArmRz = -0.38 + groove * 0.18;
-    } else if (activeAnim === "cheer") {
-      const pump = Math.sin(t * 14);
-      goalBodyLift = Math.max(0, pump) * 0.09;
-      goalLArmRx = -2.55 + pump * 0.35;
-      goalRArmRx = -2.55 - pump * 0.35;
-      goalLArmRz = 0.3;
-      goalRArmRz = -0.3;
-      goalLLegRx = -0.22;
-      goalRLegRx = 0.22;
-    } else if (activeAnim === "flip") {
-      // 360-degree celebratory front flip!
-      const prog = Math.max(0, Math.min(1, Number(emoteProgress) || ((t * 1.4) % 1)));
-      goalBodyLift = Math.sin(prog * Math.PI) * 0.92;
-      goalBodyPitch = prog * Math.PI * 2;
-      goalLLegRx = -1.15;
-      goalRLegRx = -1.15;
-      goalLArmRx = -2.2;
-      goalRArmRx = -2.2;
-    } else if (activeAnim === "powerup") {
-      // Heroic Anime / Domain Expansion levitating power aura stance!
-      const tremble = Math.sin(t * 28) * 0.04;
-      goalBodyLift = 0.18 + Math.sin(t * 4.5) * 0.04;
-      goalTorsoRx = -0.16;
-      goalLLegRx = 0.22;
-      goalRLegRx = -0.18;
-      goalLArmRx = -1.1 + tremble;
-      goalRArmRx = -1.1 - tremble;
-      goalLArmRz = 0.68;
-      goalRArmRz = -0.68;
+      goalLArmRx = -0.42;
+      goalRArmRx = -0.42;
+      goalLArmRz = 0.06;
+      goalRArmRz = -0.06;
     } else if (isJumping) {
       goalBodyLift = 0.02;
       goalTorsoRx = 0.06;
       goalLLegRx = -0.58;
       goalRLegRx = 0.34;
       if (fpMode) {
+        // Subtle peripheral hand lift in first person
         goalLArmRx = -1.08;
         goalRArmRx = -1.08;
         goalLArmRz = 0.14;
@@ -1738,6 +1204,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalTorsoRx = isSprinting ? 0.09 : 0.03 * moveFactor;
       goalBodyLift = fpMode ? 0 : Math.abs(Math.cos(gaitPhase)) * 0.055 * Math.min(1, moveFactor);
     } else {
+      // Gentle idle breathing
       const breathe = Math.sin(t * 2.1);
       goalBodyLift = fpMode ? 0 : breathe * 0.008;
       goalLArmRz = 0.05 + breathe * 0.02;
@@ -1746,9 +1213,10 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalRArmRx = -Math.sin(t * 1.4) * 0.025;
     }
 
-    if (isWaving && activeAnim !== "eat" && activeAnim !== "drink" && activeAnim !== "flip" && activeAnim !== "powerup") {
+    if (isWaving) {
       const waveOsc = Math.sin(t * 11.5);
       if (fpMode) {
+        // Bring waving hand clearly into lower-right first-person view and wag side-to-side
         const pitchFollow = Math.max(-0.45, Math.min(0.45, Number(pitch) || 0)) * 0.65;
         goalRArmRx = -1.92 - pitchFollow + Math.cos(t * 11.5) * 0.06;
         goalRArmRy = 0.28 + waveOsc * 0.22;
@@ -1761,9 +1229,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
 
     const blend = 1 - Math.exp(-safeDt * 17);
     smoothBodyLift += (goalBodyLift - smoothBodyLift) * blend;
-    smoothBodyPitch += (goalBodyPitch - smoothBodyPitch) * blend;
     smoothTorsoRx += (goalTorsoRx - smoothTorsoRx) * blend;
-    smoothTorsoRy += (goalTorsoRy - smoothTorsoRy) * blend;
     smoothLeftLegRx += (goalLLegRx - smoothLeftLegRx) * blend;
     smoothRightLegRx += (goalRLegRx - smoothRightLegRx) * blend;
     smoothLeftArmRx += (goalLArmRx - smoothLeftArmRx) * blend;
@@ -1772,7 +1238,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     smoothRightArmRy += (goalRArmRy - smoothRightArmRy) * blend;
     smoothRightArmRz += (goalRArmRz - smoothRightArmRz) * blend;
 
-    torsoPivot.rotation.set(smoothTorsoRx, smoothTorsoRy, 0);
+    torsoPivot.rotation.x = smoothTorsoRx;
     leftLeg.rotation.x = smoothLeftLegRx;
     rightLeg.rotation.x = smoothRightLegRx;
     leftArm.rotation.set(smoothLeftArmRx, 0, smoothLeftArmRz);
@@ -1781,7 +1247,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     const legZ = fpMode ? 0.05 * (s / 0.145) : 0;
     leftLeg.position.z = legZ;
     rightLeg.position.z = legZ;
-    bodyPivot.rotation.x = fpMode ? 0 : smoothBodyPitch;
     if (fpMode) {
       bodyPivot.position.set(0, -0.05 + smoothBodyLift, -0.22);
     } else {
@@ -1790,7 +1255,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   }
 
   function dispose() {
-    disposeObjectGeometries(heldItemMount);
     disposeObjectGeometries(torsoPivot);
     disposeObjectGeometries(headPivot);
     disposeObjectGeometries(leftArm);
@@ -1813,7 +1277,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     rightLeg,
     getAppearance: () => ({ ...currentAppearance }),
     setAppearance,
-    setHeldFoodItem,
     setFirstPersonMode,
     applyPose,
     dispose,
@@ -2034,9 +1497,6 @@ export class RemotePlayerManager {
         curPitch: tpitch,
         packetAge: 0,
         waveTimer: 0,
-        emoteKind: "",
-        emoteTimer: 0,
-        emoteDuration: 1,
         emoteJumpY: 0,
         emoteJumpVy: 0,
         needsSnap: true,
@@ -2145,15 +1605,9 @@ export class RemotePlayerManager {
       peer.emoteJumpVy = 5.4;
       peer.emoteJumpY = Math.max(peer.emoteJumpY, 0.02);
     } else if (kind === "cheer") {
-      peer.emoteKind = "cheer";
-      peer.emoteDuration = 2.4;
-      peer.emoteTimer = 2.4;
+      peer.waveTimer = 2.4;
       peer.emoteJumpVy = 5.0;
       peer.emoteJumpY = Math.max(peer.emoteJumpY, 0.02);
-    } else if (kind === "dance" || kind === "powerup" || kind === "flip" || kind === "eat" || kind === "drink") {
-      peer.emoteKind = kind;
-      peer.emoteDuration = kind === "flip" ? 0.85 : kind === "dance" ? 3.2 : 2.6;
-      peer.emoteTimer = peer.emoteDuration;
     }
   }
 
@@ -2198,10 +1652,6 @@ export class RemotePlayerManager {
     for (const peer of this.peers.values()) {
       peer.packetAge = Math.min(2.0, peer.packetAge + safeDt);
       peer.waveTimer = Math.max(0, peer.waveTimer - safeDt);
-      if (peer.emoteTimer > 0) {
-        peer.emoteTimer = Math.max(0, peer.emoteTimer - safeDt);
-        if (peer.emoteTimer === 0) peer.emoteKind = "";
-      }
 
       if (peer.emoteJumpY > 0 || peer.emoteJumpVy > 0) {
         peer.emoteJumpY += peer.emoteJumpVy * safeDt;
@@ -2262,6 +1712,7 @@ export class RemotePlayerManager {
       let goalZ = peer.tz + peer.vz * projSec;
 
       if (peer.room) {
+        // Support both room-local [-5..5, 0, -5..5] and already-offset interior world coords
         if (Math.abs(goalY - io.y) > 40) {
           goalX += io.x;
           goalY += io.y;
@@ -2301,11 +1752,9 @@ export class RemotePlayerManager {
       const effSpeed = peer.mode === "aerial" ? 0 : Math.max(movedSpeed * 0.7 + netSpeed * 0.3, 0);
 
       let effAnim = peer.mode === "aerial" ? "idle" : peer.anim;
-      if (peer.emoteTimer > 0 && peer.emoteKind) {
-        effAnim = peer.emoteKind;
-      } else if (peer.emoteJumpY > 0.03 && effAnim !== "sit" && effAnim !== "ride") {
+      if (peer.emoteJumpY > 0.03 && effAnim !== "sit" && effAnim !== "ride") {
         effAnim = "jump";
-      } else if (effAnim !== "sit" && effAnim !== "ride" && effAnim !== "jump" && effAnim !== "dance" && effAnim !== "powerup" && effAnim !== "cheer" && effAnim !== "flip" && effAnim !== "eat" && effAnim !== "drink") {
+      } else if (effAnim !== "sit" && effAnim !== "ride" && effAnim !== "jump") {
         if (effSpeed > 6.5) effAnim = "run";
         else if (effSpeed > 0.35) effAnim = "walk";
         else if (effAnim === "walk" || effAnim === "run") effAnim = "idle";
@@ -2321,8 +1770,6 @@ export class RemotePlayerManager {
         anim: effAnim,
         jumpY: Math.max(0, peer.emoteJumpY),
         waveTimer: peer.waveTimer,
-        emoteKind: peer.emoteTimer > 0 ? peer.emoteKind : "",
-        emoteProgress: peer.emoteDuration > 0 ? 1 - peer.emoteTimer / peer.emoteDuration : 0,
         isFirstPerson: false,
       });
     }
