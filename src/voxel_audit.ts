@@ -831,6 +831,14 @@ const SEED_PATH_IDS = new Set([
   "path-bakery-spur",
   "path-bookshop-spur",
   "path-green-walk",
+  "path-smt-inner-ring",
+  "path-smt-outer-ring",
+  "path-smt-north-spoke",
+  "path-smt-south-spoke",
+  "path-smt-east-spoke",
+  "path-smt-west-spoke",
+  "path-smt-sign-walk",
+  "path-smt-info-walk",
 ]);
 
 const SEED_PROP_IDS = new Set([
@@ -844,6 +852,12 @@ const SEED_PROP_IDS = new Set([
   "prop-bench-pond",
   "prop-flowers-1",
   "prop-flowers-2",
+  "prop-bench-plaza-e",
+  "prop-bench-plaza-s",
+  "prop-lamp-plaza-1",
+  "prop-lamp-plaza-2",
+  "prop-flowers-plaza-1",
+  "prop-flowers-plaza-2",
 ]);
 
 function round1(v: number): number {

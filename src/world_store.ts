@@ -42,6 +42,7 @@ import {
   verifyManagerPasscodeHash,
 } from "./security";
 import {
+  computeManagerResumeAndTop3,
   fetchLiveSmtFromAppsScript,
   ISLAND_LOGO_TITLE,
   loadSmtDashboardData,
@@ -51,7 +52,10 @@ import {
   saveAvatarToAppsScript,
   SMT_COMMSER_TARGET,
   SMT_FURNIPRO_TARGET,
+  type SmtAuthAccountEntry,
+  smtNamesMatch,
   verifyManagerViaAppsScript,
+  verifySmtViaAppsScript,
 } from "./smt_data";
 import { buildSeedWorld } from "./seed_world";
 import {
@@ -69,7 +73,11 @@ import {
 import type {
   BuildQueueJobInfo,
   ManagerAnnouncement,
+  ManagerResumeSummary,
+  SmtAccountProfile,
   SmtAvatarAppearance,
+  SmtMainTarget,
+  TopSmtPerformer,
   TrafficIncidentReason,
   TrafficIncidentRecord,
   WorldCreation,
@@ -270,6 +278,10 @@ export class WorldStore {
   private villagers: WorldVillager[] = [];
   private islandTitle = ISLAND_LOGO_TITLE;
   private smtTargets = loadSmtDashboardData().deptTargets;
+  private smtMainTargets: SmtMainTarget[] = loadSmtDashboardData().smtMainTargets;
+  private weeklyTargets: number[] = loadSmtDashboardData().weeklyTargets;
+  private topPerformers: TopSmtPerformer[] = loadSmtDashboardData().topPerformers;
+  private managerResume: ManagerResumeSummary = loadSmtDashboardData().managerResume;
   private furniproTarget = SMT_FURNIPRO_TARGET;
   private commserTarget = SMT_COMMSER_TARGET;
   private masterPenjualanSynced = false;
@@ -294,6 +306,8 @@ export class WorldStore {
   private avatarOverrides: Record<string, SmtAvatarAppearance> = {};
   private announcement: ManagerAnnouncement | null = null;
   private claimedManagerHash: string | null = null;
+  private authAccountsByNik = new Map<string, SmtAuthAccountEntry>();
+  private gasManagerConfigured = false;
   private lastGasSyncAt = 0;
   private gasSyncPromise: Promise<void> | null = null;
 
@@ -317,6 +331,7 @@ export class WorldStore {
   }
 
   private initFromSeedAndDisk(): void {
+    const dashboardData = loadSmtDashboardData();
     const cleanSeed = buildSeedWorld();
     this.version = cleanSeed.version;
     this.creations = cleanSeed.creations;
@@ -325,12 +340,35 @@ export class WorldStore {
     this.terrainZones = cleanSeed.terrainZones;
     this.villagers = cleanSeed.villagers;
     this.islandTitle = cleanSeed.islandTitle ?? ISLAND_LOGO_TITLE;
-    this.smtTargets = cleanSeed.smtTargets ?? loadSmtDashboardData().deptTargets;
+    this.smtTargets = cleanSeed.smtTargets ?? dashboardData.deptTargets;
+    this.smtMainTargets = cleanSeed.smtMainTargets ?? dashboardData.smtMainTargets;
+    this.weeklyTargets = cleanSeed.weeklyTargets ?? dashboardData.weeklyTargets;
+    this.topPerformers = cleanSeed.topPerformers ?? dashboardData.topPerformers;
+    this.managerResume = cleanSeed.managerResume ?? dashboardData.managerResume;
     this.furniproTarget = cleanSeed.furniproTarget ?? SMT_FURNIPRO_TARGET;
     this.commserTarget = cleanSeed.commserTarget ?? SMT_COMMSER_TARGET;
     this.lastWeaveNote = cleanSeed.lastWeaveNote;
     this.baseContributorCount = cleanSeed.contributorCount;
     this.lastWeaveCount = this.creations.length;
+
+    this.authAccountsByNik.clear();
+    for (const entry of dashboardData.authAccounts ?? []) {
+      this.authAccountsByNik.set(entry.nik, {
+        nik: entry.nik,
+        name: entry.name,
+        aliases: [...entry.aliases],
+      });
+    }
+    for (const v of this.villagers) {
+      const acct = v.smtAccount;
+      if (acct && !this.authAccountsByNik.has(acct.nik)) {
+        this.authAccountsByNik.set(acct.nik, {
+          nik: acct.nik,
+          name: acct.name,
+          aliases: [...(acct.aliases ?? [acct.name])],
+        });
+      }
+    }
 
     // Enforce island content policy & clean spatial layout
     const policyFiltered = filterWorldCollectionsByPolicy({
@@ -385,20 +423,23 @@ export class WorldStore {
     const cleanNik = String(nik || "").replace(/[^0-9]/g, "").trim();
     if (!cleanNik) return null;
     const villager = this.villagers.find((v) => v.smtAccount?.nik === cleanNik);
-    if (!villager) return null;
+    const authEntry = this.authAccountsByNik.get(cleanNik);
+    if (!villager && !authEntry) return null;
 
     const clean = sanitizeSmtAvatarAppearance(rawAvatar, {
-      ...(villager.avatar ?? {}),
-      name: villager.name.slice(0, 16),
+      ...(villager?.avatar ?? this.avatarOverrides[cleanNik] ?? {}),
+      name: (villager?.name || authEntry?.name || "SMT").slice(0, 16),
     });
     this.avatarOverrides[cleanNik] = clean;
-    villager.avatar = clean;
-    villager.skinColor = clean.skin;
-    villager.hatColor = clean.hatColor;
-    villager.shirtColor = clean.topColor;
-    villager.pantsColor = clean.bottomColor;
-    if (villager.smtAccount) {
-      villager.smtAccount.avatar = clean;
+    if (villager) {
+      villager.avatar = clean;
+      villager.skinColor = clean.skin;
+      villager.hatColor = clean.hatColor;
+      villager.shirtColor = clean.topColor;
+      villager.pantsColor = clean.bottomColor;
+      if (villager.smtAccount) {
+        villager.smtAccount.avatar = clean;
+      }
     }
     const creation = this.creations.find((c) => c.smtAccount?.nik === cleanNik);
     if (creation?.smtAccount) {
@@ -460,7 +501,33 @@ export class WorldStore {
   }
 
   public hasManagerConfigured(): boolean {
-    return Boolean((this.env.MANAGER_PASSCODE ?? "").trim() || this.claimedManagerHash);
+    return Boolean(
+      (this.env.MANAGER_PASSCODE ?? "").trim() ||
+        this.claimedManagerHash ||
+        this.gasManagerConfigured,
+    );
+  }
+
+  private buildSmtLoginNamesList(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const addName = (raw?: string) => {
+      const clean = (raw ?? "").trim();
+      if (!clean) return;
+      const key = normalizeSmtUsername(clean);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push(clean);
+    };
+    for (const v of this.villagers) {
+      addName(v.smtAccount?.name || v.name);
+      for (const a of v.smtAccount?.aliases ?? []) addName(a);
+    }
+    for (const entry of this.authAccountsByNik.values()) {
+      addName(entry.name);
+      for (const a of entry.aliases) addName(a);
+    }
+    return out;
   }
 
   private readBaseWorld(): Omit<WorldStateSnapshot, "myCreationId"> {
@@ -476,11 +543,16 @@ export class WorldStore {
       terrainZones: this.terrainZones,
       villagers: this.villagers,
       smtTargets: this.smtTargets,
+      smtMainTargets: this.smtMainTargets,
+      weeklyTargets: this.weeklyTargets,
+      topPerformers: this.topPerformers,
+      managerResume: this.managerResume,
       furniproTarget: this.furniproTarget,
       commserTarget: this.commserTarget,
       masterPenjualanSynced: this.masterPenjualanSynced,
       announcement: this.announcement,
       managerSetupRequired: !this.hasManagerConfigured(),
+      smtLoginNames: this.buildSmtLoginNamesList(),
       contributorCount: this.villagers.length,
       contributionCount: smtBuildingCount,
       lastWeaveNote: this.lastWeaveNote,
@@ -2130,7 +2202,6 @@ export class WorldStore {
 
   public async syncFromAppsScriptIfNeeded(force = false): Promise<void> {
     const appsScriptUrl = this.env.APPS_SCRIPT_URL;
-    if (!appsScriptUrl) return;
     const now = Date.now();
     if (!force && now - this.lastGasSyncAt < 15_000) return;
     if (this.gasSyncPromise) return this.gasSyncPromise;
@@ -2138,7 +2209,10 @@ export class WorldStore {
     this.gasSyncPromise = (async () => {
       try {
         this.lastGasSyncAt = Date.now();
-        const remote = await fetchLiveSmtFromAppsScript(appsScriptUrl);
+        const seedAccounts = this.villagers
+          .map((v) => v.smtAccount)
+          .filter((a): a is SmtAccountProfile => Boolean(a));
+        const remote = await fetchLiveSmtFromAppsScript(appsScriptUrl, seedAccounts);
         if (!remote) return;
         let changed = false;
         if (remote.islandName && remote.islandName !== this.islandTitle) {
@@ -2157,16 +2231,100 @@ export class WorldStore {
             changed = true;
           }
         }
+        if (typeof remote.masterPenjualanSynced === "boolean") {
+          if (this.masterPenjualanSynced !== remote.masterPenjualanSynced) {
+            this.masterPenjualanSynced = remote.masterPenjualanSynced;
+            changed = true;
+          }
+        }
         if (remote.deptTargets && remote.deptTargets.length > 0) {
           if (JSON.stringify(this.smtTargets) !== JSON.stringify(remote.deptTargets)) {
             this.smtTargets = remote.deptTargets;
             changed = true;
           }
         }
-        if (remote.deptSalesByNik) {
-          if (Object.keys(remote.deptSalesByNik).length > 0) {
-            this.masterPenjualanSynced = true;
+        if (remote.smtMainTargets && remote.smtMainTargets.length > 0) {
+          if (JSON.stringify(this.smtMainTargets) !== JSON.stringify(remote.smtMainTargets)) {
+            this.smtMainTargets = remote.smtMainTargets;
+            changed = true;
           }
+        }
+        if (remote.weeklyTargets && remote.weeklyTargets.length > 0) {
+          if (JSON.stringify(this.weeklyTargets) !== JSON.stringify(remote.weeklyTargets)) {
+            this.weeklyTargets = remote.weeklyTargets;
+            changed = true;
+          }
+        }
+        if (remote.smtStatsByNik) {
+          const applyRemoteStat = (acct: SmtAccountProfile) => {
+            const st = remote.smtStatsByNik?.[acct.nik];
+            if (!st) return false;
+            const prev = JSON.stringify({
+              f: acct.furnipro,
+              c: acct.commser,
+              fu: acct.furniture,
+              ac: acct.accessoris,
+              p: acct.photoUrl,
+              w: acct.weeks,
+              wt: acct.weeklyTargets,
+              tw: acct.totalWeeklySales,
+              aw: acct.activeWeeksCount,
+              bw: acct.bestWeekLabel,
+              bs: acct.bestWeekSales,
+              ds: acct.deptSales,
+            });
+            acct.furnipro = st.furnipro;
+            acct.commser = st.commser;
+            acct.furniture = st.furniture;
+            acct.accessoris = st.accessoris;
+            if (st.photoUrl) acct.photoUrl = st.photoUrl;
+            if (st.weeks && st.weeks.length > 0) acct.weeks = st.weeks;
+            if (st.weeklyTargets && st.weeklyTargets.length > 0) acct.weeklyTargets = st.weeklyTargets;
+            acct.totalWeeklySales = st.totalWeeklySales;
+            acct.activeWeeksCount = st.activeWeeksCount;
+            acct.bestWeekLabel = st.bestWeekLabel;
+            acct.bestWeekSales = st.bestWeekSales;
+            acct.deptSales = st.deptSales;
+            if (st.aliases && st.aliases.length > 0) {
+              const merged = new Set([...(acct.aliases ?? [acct.name]), ...st.aliases]);
+              acct.aliases = Array.from(merged);
+            }
+            const next = JSON.stringify({
+              f: acct.furnipro,
+              c: acct.commser,
+              fu: acct.furniture,
+              ac: acct.accessoris,
+              p: acct.photoUrl,
+              w: acct.weeks,
+              wt: acct.weeklyTargets,
+              tw: acct.totalWeeklySales,
+              aw: acct.activeWeeksCount,
+              bw: acct.bestWeekLabel,
+              bs: acct.bestWeekSales,
+              ds: acct.deptSales,
+            });
+            return prev !== next;
+          };
+
+          for (const v of this.villagers) {
+            if (v.smtAccount && applyRemoteStat(v.smtAccount)) {
+              changed = true;
+            }
+          }
+          for (const c of this.creations) {
+            if (c.smtAccount && applyRemoteStat(c.smtAccount)) {
+              const totalRp = new Intl.NumberFormat("id-ID").format(c.smtAccount.totalWeeklySales);
+              const desc = `NIK ${c.smtAccount.nik} · Furnipro ${c.smtAccount.furnipro ?? 0} · Total Week Sales Rp ${totalRp}`;
+              c.description = desc;
+              if (c.behavior?.type === "landmark") {
+                c.behavior.statusLine = desc;
+              }
+              changed = true;
+            }
+          }
+        }
+        if (remote.deptSalesByNik && Object.keys(remote.deptSalesByNik).length > 0) {
+          this.masterPenjualanSynced = true;
           for (const v of this.villagers) {
             const nik = v.smtAccount?.nik;
             if (!nik || !v.smtAccount) continue;
@@ -2182,6 +2340,63 @@ export class WorldStore {
             const nextMap = remote.deptSalesByNik[nik] ?? {};
             if (JSON.stringify(c.smtAccount.deptSales ?? {}) !== JSON.stringify(nextMap)) {
               c.smtAccount.deptSales = nextMap;
+              changed = true;
+            }
+          }
+        }
+        if (typeof remote.managerConfigured === "boolean") {
+          if (this.gasManagerConfigured !== remote.managerConfigured) {
+            this.gasManagerConfigured = remote.managerConfigured;
+            changed = true;
+          }
+        }
+        if (remote.remoteAccounts && remote.remoteAccounts.length > 0) {
+          for (const ra of remote.remoteAccounts) {
+            const existingAuth = this.authAccountsByNik.get(ra.nik);
+            if (!existingAuth) {
+              this.authAccountsByNik.set(ra.nik, {
+                nik: ra.nik,
+                name: ra.name,
+                aliases: [ra.name],
+              });
+              changed = true;
+            } else {
+              const aliases = new Set(existingAuth.aliases.map((a) => normalizeSmtUsername(a)));
+              if (!aliases.has(normalizeSmtUsername(ra.name))) {
+                existingAuth.aliases.push(ra.name);
+                changed = true;
+              }
+              if (existingAuth.name !== ra.name) {
+                if (!aliases.has(normalizeSmtUsername(existingAuth.name))) {
+                  existingAuth.aliases.push(existingAuth.name);
+                }
+                existingAuth.name = ra.name;
+                changed = true;
+              }
+            }
+
+            const matchV = this.villagers.find((v) => v.smtAccount?.nik === ra.nik);
+            if (matchV?.smtAccount) {
+              const prevAliases = matchV.smtAccount.aliases ?? [matchV.smtAccount.name];
+              if (!prevAliases.some((a) => normalizeSmtUsername(a) === normalizeSmtUsername(ra.name))) {
+                matchV.smtAccount.aliases = [...prevAliases, ra.name];
+                changed = true;
+              }
+              if (matchV.smtAccount.name !== ra.name) {
+                if (!prevAliases.some((a) => normalizeSmtUsername(a) === normalizeSmtUsername(matchV.smtAccount!.name))) {
+                  matchV.smtAccount.aliases = [...(matchV.smtAccount.aliases ?? []), matchV.smtAccount.name];
+                }
+                matchV.smtAccount.name = ra.name;
+                matchV.smtAccount.displayName = `${ra.nik} · ${ra.name}`;
+                matchV.name = ra.name;
+                changed = true;
+              }
+            }
+            const matchC = this.creations.find((c) => c.smtAccount?.nik === ra.nik);
+            if (matchC?.smtAccount && matchC.smtAccount.name !== ra.name) {
+              matchC.smtAccount.name = ra.name;
+              matchC.smtAccount.displayName = `${ra.nik} · ${ra.name}`;
+              matchC.name = matchC.smtAccount.displayName;
               changed = true;
             }
           }
@@ -2203,6 +2418,30 @@ export class WorldStore {
             }
           }
         }
+        if (remote.topPerformers && remote.topPerformers.length > 0) {
+          if (JSON.stringify(this.topPerformers) !== JSON.stringify(remote.topPerformers)) {
+            this.topPerformers = remote.topPerformers;
+            changed = true;
+          }
+        }
+        if (remote.managerResume) {
+          if (JSON.stringify(this.managerResume) !== JSON.stringify(remote.managerResume)) {
+            this.managerResume = remote.managerResume;
+            changed = true;
+          }
+        } else if (changed) {
+          const allAcctProfiles = this.villagers
+            .map((v) => v.smtAccount)
+            .filter((a): a is SmtAccountProfile => Boolean(a));
+          const recomputed = computeManagerResumeAndTop3(
+            allAcctProfiles,
+            this.smtMainTargets,
+            this.smtTargets,
+            this.weeklyTargets,
+          );
+          this.topPerformers = recomputed.topPerformers;
+          this.managerResume = recomputed.managerResume;
+        }
         if (changed) {
           this.version += 1;
           this.schedulePersist();
@@ -2215,35 +2454,113 @@ export class WorldStore {
     return this.gasSyncPromise;
   }
 
-  public authenticateSmtUser(
+  private findLocalSmtAuthMatch(
+    usernameRaw: string,
+    cleanPass: string,
+  ): { nik: string; name: string; villager: WorldVillager | null } | null {
+    for (const v of this.villagers) {
+      const acct = v.smtAccount;
+      if (!acct) continue;
+      if (!safeEqualStrings(cleanPass, acct.nik)) continue;
+      const authAliases = this.authAccountsByNik.get(acct.nik)?.aliases ?? [];
+      const mergedAliases = [...new Set([...(acct.aliases ?? []), ...authAliases])];
+      if (smtNamesMatch(usernameRaw, acct.name, mergedAliases)) {
+        return { nik: acct.nik, name: acct.name, villager: v };
+      }
+    }
+
+    for (const entry of this.authAccountsByNik.values()) {
+      if (!safeEqualStrings(cleanPass, entry.nik)) continue;
+      if (smtNamesMatch(usernameRaw, entry.name, entry.aliases)) {
+        const villager = this.villagers.find((v) => v.smtAccount?.nik === entry.nik) ?? null;
+        return { nik: entry.nik, name: entry.name, villager };
+      }
+    }
+
+    return null;
+  }
+
+  public async authenticateSmtUser(
     usernameRaw: string,
     passwordNikRaw: string,
-  ):
-    | { ok: true; villager: WorldVillager; avatar: SmtAvatarAppearance }
-    | { ok: false; error: string } {
+  ): Promise<
+    | { ok: true; nik: string; name: string; villager: WorldVillager | null; avatar: SmtAvatarAppearance }
+    | { ok: false; error: string }
+  > {
     const cleanUser = normalizeSmtUsername(usernameRaw);
     const cleanPass = String(passwordNikRaw ?? "").replace(/[^0-9]/g, "").trim();
     if (!cleanUser || !cleanPass) {
       return { ok: false, error: "Masukkan NAMA SMT (username) dan NIK (password)." };
     }
 
-    const matched = this.villagers.find((v) => {
-      const acctName = normalizeSmtUsername(v.smtAccount?.name || v.name);
-      return acctName === cleanUser;
-    });
-
-    if (!matched || !matched.smtAccount) {
-      return { ok: false, error: "Username NAMA SMT atau Password NIK tidak sesuai." };
+    if (this.env.APPS_SCRIPT_URL) {
+      await this.syncFromAppsScriptIfNeeded(false).catch(() => {});
     }
 
-    if (!safeEqualStrings(cleanPass, matched.smtAccount.nik)) {
-      return { ok: false, error: "Username NAMA SMT atau Password NIK tidak sesuai." };
+    const localMatch = this.findLocalSmtAuthMatch(usernameRaw, cleanPass);
+    if (localMatch) {
+      const baseAvatar =
+        localMatch.villager?.avatar ?? this.avatarOverrides[localMatch.nik] ?? {};
+      const avatar = sanitizeSmtAvatarAppearance(baseAvatar, {
+        name: localMatch.name.slice(0, 16),
+      });
+      return {
+        ok: true,
+        nik: localMatch.nik,
+        name: localMatch.name,
+        villager: localMatch.villager,
+        avatar,
+      };
     }
 
-    const avatar = sanitizeSmtAvatarAppearance(matched.avatar, {
-      name: matched.name.slice(0, 16),
-    });
-    return { ok: true, villager: matched, avatar };
+    if (this.env.APPS_SCRIPT_URL) {
+      const gasAuth = await verifySmtViaAppsScript(
+        this.env.APPS_SCRIPT_URL,
+        usernameRaw,
+        cleanPass,
+      );
+      if (gasAuth?.ok) {
+        const existingAuth = this.authAccountsByNik.get(gasAuth.nik);
+        if (!existingAuth) {
+          this.authAccountsByNik.set(gasAuth.nik, {
+            nik: gasAuth.nik,
+            name: gasAuth.name,
+            aliases: [gasAuth.name, usernameRaw.trim()].filter(Boolean),
+          });
+        } else if (
+          !existingAuth.aliases.some(
+            (a) => normalizeSmtUsername(a) === normalizeSmtUsername(usernameRaw),
+          )
+        ) {
+          existingAuth.aliases.push(usernameRaw.trim());
+        }
+
+        const matchedVillager =
+          this.villagers.find((v) => v.smtAccount?.nik === gasAuth.nik) ?? null;
+        if (gasAuth.avatar) {
+          this.applyAvatarOverrideInMemory(gasAuth.nik, gasAuth.avatar);
+        }
+        const avatar = sanitizeSmtAvatarAppearance(
+          gasAuth.avatar ?? matchedVillager?.avatar ?? this.avatarOverrides[gasAuth.nik] ?? {},
+          { name: gasAuth.name.slice(0, 16) },
+        );
+        return {
+          ok: true,
+          nik: gasAuth.nik,
+          name: gasAuth.name,
+          villager: matchedVillager,
+          avatar,
+        };
+      }
+      if (gasAuth && !gasAuth.ok && gasAuth.error) {
+        return { ok: false, error: gasAuth.error };
+      }
+    }
+
+    return {
+      ok: false,
+      error: "Username NAMA SMT atau Password NIK tidak sesuai dengan sheet DATA AKUN.",
+    };
   }
 
   public setupManagerPasscode(
@@ -2437,29 +2754,31 @@ export class WorldStore {
     nik: string,
     rawAppearance: unknown,
   ): Promise<
-    | { ok: true; villager: WorldVillager; avatar: SmtAvatarAppearance; world: WorldStateSnapshot }
+    | { ok: true; villager: WorldVillager | null; avatar: SmtAvatarAppearance; world: WorldStateSnapshot }
     | { ok: false; error: string }
   > {
     const cleanNik = String(nik || "").replace(/[^0-9]/g, "").trim();
-    const villager = this.villagers.find((v) => v.smtAccount?.nik === cleanNik);
-    if (!villager || !villager.smtAccount) {
+    const villager = this.villagers.find((v) => v.smtAccount?.nik === cleanNik) ?? null;
+    const authEntry = this.authAccountsByNik.get(cleanNik) ?? null;
+    if (!villager?.smtAccount && !authEntry) {
       return { ok: false, error: "Akun SMT tidak ditemukan." };
     }
 
+    const accountName = villager?.smtAccount?.name || authEntry?.name || "SMT";
     const applied = this.applyAvatarOverrideInMemory(cleanNik, rawAppearance);
     if (!applied) {
       return { ok: false, error: "Gagal memperbarui tampilan karakter." };
     }
 
     this.version += 1;
-    this.lastWeaveNote = `${ISLAND_LOGO_TITLE} · ${villager.smtAccount.name} memperbarui tampilan karakter.`;
+    this.lastWeaveNote = `${ISLAND_LOGO_TITLE} · ${accountName} memperbarui tampilan karakter.`;
     this.schedulePersist();
 
     if (this.env.APPS_SCRIPT_URL) {
       await saveAvatarToAppsScript(
         this.env.APPS_SCRIPT_URL,
         cleanNik,
-        villager.smtAccount.name,
+        accountName,
         applied,
       );
     }
