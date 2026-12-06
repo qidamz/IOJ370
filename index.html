@@ -40,6 +40,14 @@
     <meta name="apple-mobile-web-app-title" content="ISLAND OF J370" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
+    <!-- Gaming HUD & UI Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -127,6 +135,16 @@
           <path d="M12 8h.01" />
         </svg>
         <span>Pusat Info J370</span>
+      </button>
+
+      <button
+        type="button"
+        id="venues-btn"
+        class="cam-recenter-btn cam-venues-btn"
+        aria-label="Buka Food Court dan Wahana J370"
+        title="Buka Food Court, Kuda Putar &amp; Roller Coaster (Min. Furnipro 5)"
+      >
+        <span>Food Court &amp; Wahana</span>
       </button>
 
       <button
@@ -328,18 +346,81 @@
       </button>
     </div>
 
-    <!-- Player Emote & MGR Info Action Bar -->
-    <div id="player-action-bar" class="player-action-bar" role="toolbar" aria-label="Aksi Karakter &amp; Info MGR" hidden>
-      <button type="button" id="action-wave-btn" class="player-action-btn" title="Lambaikan tangan">
+    <!-- Gaming 6-Skill Hotbar & Info MGR -->
+    <div id="player-action-bar" class="player-action-bar" role="toolbar" aria-label="Skill Aksi Karakter &amp; Info MGR" hidden>
+      <button type="button" id="action-wave-btn" class="player-action-btn" title="Lambaikan tangan (Tombol 1)">
+        <kbd class="hotkey-cap">1</kbd>
         <span>Lambai</span>
       </button>
-      <button type="button" id="action-jump-btn" class="player-action-btn" title="Loncat di area pulau">
+      <button type="button" id="action-jump-btn" class="player-action-btn" title="Loncat (Tombol 2 / Spasi)">
+        <kbd class="hotkey-cap">2</kbd>
         <span>Loncat</span>
       </button>
+      <button type="button" id="action-dance-btn" class="player-action-btn" title="Joget meriah (Tombol 3)">
+        <kbd class="hotkey-cap">3</kbd>
+        <span>Joget</span>
+      </button>
+      <button type="button" id="action-flip-btn" class="player-action-btn" title="Salto akrobatik (Tombol 4)">
+        <kbd class="hotkey-cap">4</kbd>
+        <span>Salto</span>
+      </button>
+      <button type="button" id="action-powerup-btn" class="player-action-btn is-power" title="Aura Anime Boost (Tombol 5)">
+        <kbd class="hotkey-cap">5</kbd>
+        <span>Aura</span>
+      </button>
+      <button type="button" id="action-venues-btn" class="player-action-btn is-venue" title="Buka Food Court &amp; Wahana (Tombol 6)">
+        <kbd class="hotkey-cap">6</kbd>
+        <span>Wahana</span>
+      </button>
       <button type="button" id="action-download-info-btn" class="player-action-btn is-accent" title="Unduh Informasi &amp; Resume dari Manager">
-        <span>Download Info MGR</span>
+        <span>Info MGR</span>
       </button>
     </div>
+
+    <!-- Live Ride & Dining Immersion HUD -->
+    <section
+      id="venue-immersion-hud"
+      class="venue-immersion-hud"
+      role="region"
+      aria-label="Kontrol Wahana &amp; Food Court Aktif"
+      hidden
+    >
+      <div class="venue-hud-top">
+        <span id="venue-hud-badge" class="venue-hud-badge">WAHANA AKTIF</span>
+        <span id="venue-hud-title" class="venue-hud-title">Roller Coaster J370</span>
+      </div>
+      <div class="venue-hud-gauges">
+        <div class="venue-hud-gauge">
+          <span id="venue-hud-lbl-1" class="venue-hud-lbl">KECEPATAN</span>
+          <strong id="venue-hud-val-1" class="venue-hud-val">48 km/j</strong>
+        </div>
+        <div class="venue-hud-gauge">
+          <span id="venue-hud-lbl-2" class="venue-hud-lbl">KETINGGIAN</span>
+          <strong id="venue-hud-val-2" class="venue-hud-val">4.2 m</strong>
+        </div>
+        <div class="venue-hud-gauge">
+          <span id="venue-hud-lbl-3" class="venue-hud-lbl">G-FORCE</span>
+          <strong id="venue-hud-val-3" class="venue-hud-val">1.2G</strong>
+        </div>
+      </div>
+      <div id="venue-hud-progress-wrap" class="venue-hud-progress-wrap" hidden>
+        <div id="venue-hud-progress-fill" class="venue-hud-progress-fill"></div>
+      </div>
+      <div class="venue-hud-actions">
+        <button type="button" id="venue-hud-action-btn" class="venue-hud-btn is-primary">
+          <kbd class="hotkey-cap">Spasi</kbd>
+          <span id="venue-hud-action-label">Angkat Tangan!</span>
+        </button>
+        <button type="button" id="venue-hud-cam-btn" class="venue-hud-btn">
+          <kbd class="hotkey-cap">V</kbd>
+          <span id="venue-hud-cam-label">Kamera 3P</span>
+        </button>
+        <button type="button" id="venue-hud-exit-btn" class="venue-hud-btn is-danger">
+          <kbd class="hotkey-cap">Esc</kbd>
+          <span>Keluar</span>
+        </button>
+      </div>
+    </section>
 
     <!-- Pre-World Auth Gate (Login Akun SMT / Manager + Pilih Karakter sebelum masuk Island) -->
     <div id="auth-gate-overlay" class="auth-gate-overlay" role="dialog" aria-modal="true" aria-label="Masuk ke ISLAND OF J370">
@@ -471,8 +552,6 @@
             </button>
           </div>
         </div>
-
-
       </div>
     </div>
 
@@ -511,6 +590,14 @@
             <button type="button" id="info-goto-plaza-btn" class="cb-btn cb-btn-secondary info-plaza-btn">
               Arahkan ke Area Tengah
             </button>
+            <a
+              id="info-download-zip-btn"
+              class="cb-btn cb-btn-primary info-plaza-btn info-zip-link"
+              href="/api/download-bundle"
+              download="island-j370-gas-github-vercel.zip"
+            >
+              Unduh Paket File Update (.ZIP)
+            </a>
           </div>
         </section>
 
@@ -560,24 +647,6 @@
               <span class="info-app-arrow" aria-hidden="true">↗</span>
             </a>
           </div>
-        </section>
-
-        <!-- Download Full Source Bundle (GAS Code.gs + GitHub + Vercel) -->
-        <section class="info-bundle-section" aria-label="Download Script Deploy GAS dan GitHub">
-          <div class="info-section-head">
-            <span class="info-section-label">DEPLOY SCRIPT (GAS · GITHUB · VERCEL)</span>
-          </div>
-          <p class="info-bundle-desc">
-            Unduh seluruh source code siap pakai (<code>gas/Code.gs</code>, <code>index.html</code>, folder <code>src/</code>, <code>client/</code>, <code>api/</code>, <code>public/</code>, dan <code>vercel.json</code>) dalam satu arsip <code>.zip</code>.
-          </p>
-          <a
-            id="info-download-bundle-btn"
-            class="cb-btn cb-btn-primary info-bundle-btn"
-            href="/api/download-bundle"
-            download="island-j370-gas-github-vercel.zip"
-          >
-            Download Semua Script (.zip) — GAS &amp; GitHub
-          </a>
         </section>
 
         <!-- Panel Khusus Manager: Tambah / Update / Hapus Pengumuman -->
@@ -632,6 +701,77 @@
             <span class="info-section-label">RESUME AKUN MANAGER (STORE · STD · WEEKLY · 80/20)</span>
           </div>
           <div id="info-mgr-resume-body" class="info-mgr-resume-body"></div>
+        </section>
+      </div>
+    </dialog>
+
+    <!-- Interactive Food Court & Wahana Dialog (Min. Furnipro 5 + Koin Sales) -->
+    <dialog id="venue-dialog" class="venue-dialog" closedby="any" aria-label="Food Court dan Wahana J370">
+      <div class="venue-card">
+        <div class="info-center-head">
+          <div>
+            <div class="smt-login-eyebrow">FOOD COURT &amp; WAHANA J370</div>
+            <h2 class="smt-login-title">Kantin &amp; Taman Bermain SMT</h2>
+          </div>
+          <button type="button" id="venue-close-btn" class="cb-close-btn" aria-label="Tutup">&times;</button>
+        </div>
+
+        <div class="venue-wallet-card" id="venue-wallet-card">
+          <div class="venue-wallet-top">
+            <div>
+              <div class="venue-wallet-buyer" id="venue-buyer-label">Akun Aktif: -</div>
+              <div class="venue-wallet-rule">Syarat interaksi: minimal <strong>5 Furnipro</strong> · Bayar pakai <strong>Koin Sales</strong></div>
+            </div>
+            <span class="venue-furnipro-badge" id="venue-furnipro-badge">Furnipro 0 / 5</span>
+          </div>
+
+          <div class="venue-wallet-stats">
+            <div class="venue-stat-box">
+              <span class="venue-stat-lbl">TOTAL KOIN SALES</span>
+              <span class="venue-stat-val" id="venue-wallet-total">Rp 0</span>
+            </div>
+            <div class="venue-stat-box">
+              <span class="venue-stat-lbl">TERPAKAI</span>
+              <span class="venue-stat-val" id="venue-wallet-spent">Rp 0</span>
+            </div>
+            <div class="venue-stat-box is-balance">
+              <span class="venue-stat-lbl">SALDO TERSEDIA</span>
+              <span class="venue-stat-val" id="venue-wallet-balance">Rp 0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="venue-tabs" role="tablist" aria-label="Pilih Food Court atau Wahana">
+          <button type="button" id="venue-tab-foodcourt" class="venue-tab-btn is-active" data-venue-id="food-court-j370" role="tab" aria-selected="true">
+            Food Court
+          </button>
+          <button type="button" id="venue-tab-carousel" class="venue-tab-btn" data-venue-id="kuda-putar-j370" role="tab" aria-selected="false">
+            Kuda Putar
+          </button>
+          <button type="button" id="venue-tab-coaster" class="venue-tab-btn" data-venue-id="roller-coaster-j370" role="tab" aria-selected="false">
+            Roller Coaster
+          </button>
+        </div>
+
+        <div class="venue-subhead">
+          <span id="venue-active-desc" class="venue-active-desc">Pedagang Makanan Hangat &amp; Minuman Segar J370.</span>
+          <div class="venue-subhead-actions">
+            <button type="button" id="venue-focus-btn" class="cb-btn cb-btn-secondary info-plaza-btn">
+              Arahkan Kamera
+            </button>
+            <button type="button" id="venue-ride-now-btn" class="cb-btn cb-btn-primary info-plaza-btn">
+              Duduk / Naik
+            </button>
+          </div>
+        </div>
+
+        <div id="venue-feedback" class="venue-feedback" role="status" hidden></div>
+
+        <div id="venue-catalog-list" class="venue-catalog-grid"></div>
+
+        <section class="venue-history-section" aria-label="Riwayat Transaksi J370">
+          <div class="info-section-label">RIWAYAT JAJAN &amp; NAIK WAHANA</div>
+          <div id="venue-history-list" class="venue-history-list"></div>
         </section>
       </div>
     </dialog>

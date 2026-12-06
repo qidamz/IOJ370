@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "includeFiles": "{public/**,gas/**,client/**,src/**,api/**,index.html,package.json,tsconfig.json,vite.config.ts,vercel.json,.env.example,gitignore,metadata.json,index.css,server.ts}"
+      "includeFiles": "public/assets/**"
     }
   },
   "rewrites": [
