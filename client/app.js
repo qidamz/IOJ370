@@ -2,9 +2,6 @@ import { createMeadowWorldEngine } from "./voxel/meadow_engine.js";
 import { createCharacterBuilderController } from "./character_builder.js";
 import { createMultiplayerClient } from "./multiplayer_client.js";
 
-const APPS_SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycbwQq-gfseaXmeOeudaq6xeTbx31Uf9Bv3UuANQW6p3aa_S4cl0aoM3vb4m6TRt_wQtuYA/exec";
-
 const urlParams = new URLSearchParams(location.search);
 const isOgCapture = urlParams.get("og") === "1";
 if (isOgCapture) {
@@ -27,6 +24,7 @@ const recenterBtn = document.getElementById("recenter-btn");
 const recenterCompass = document.getElementById("recenter-compass");
 const infoCenterBtn = document.getElementById("info-center-btn");
 const managerInfoBtn = document.getElementById("manager-info-btn");
+const mgrResumeBtn = document.getElementById("mgr-resume-btn");
 const avatarBtn = document.getElementById("avatar-btn");
 const avatarBtnLabel = document.getElementById("avatar-btn-label");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
@@ -39,6 +37,12 @@ const interactKeyEl = document.getElementById("interact-key");
 const interactLabelEl = document.getElementById("interact-label");
 const walkEscHintBtn = document.getElementById("walk-esc-hint");
 const avatarDialog = document.getElementById("avatar-dialog");
+
+// Player Emote & Info Download Bar DOM
+const playerActionBar = document.getElementById("player-action-bar");
+const actionWaveBtn = document.getElementById("action-wave-btn");
+const actionJumpBtn = document.getElementById("action-jump-btn");
+const actionDownloadInfoBtn = document.getElementById("action-download-info-btn");
 
 // Gather Alert Banner DOM
 const gatherAlertBanner = document.getElementById("gather-alert-banner");
@@ -70,6 +74,7 @@ const holoTabTargets = document.getElementById("holo-tab-targets");
 const holoViewSales = document.getElementById("holo-view-sales");
 const holoViewTargets = document.getElementById("holo-view-targets");
 const holoKpiGrid = document.getElementById("holo-kpi-grid");
+const holoMainTargets = document.getElementById("holo-main-targets");
 const holoWeeklyTotal = document.getElementById("holo-weekly-total");
 const holoWeeklyBars = document.getElementById("holo-weekly-bars");
 const holoTargetFoot = document.getElementById("holo-target-foot");
@@ -113,9 +118,13 @@ const infoAnnTitle = document.getElementById("info-ann-title");
 const infoAnnMessage = document.getElementById("info-ann-message");
 const infoAnnMeta = document.getElementById("info-ann-meta");
 const infoAnnEmpty = document.getElementById("info-ann-empty");
+const infoDownloadBtn = document.getElementById("info-download-btn");
 const infoGotoPlazaBtn = document.getElementById("info-goto-plaza-btn");
+const infoTop3List = document.getElementById("info-top3-list");
 const infoManagerPanel = document.getElementById("info-manager-panel");
 const infoManagerForm = document.getElementById("info-manager-form");
+const infoMgrResumeSection = document.getElementById("info-mgr-resume-section");
+const infoMgrResumeBody = document.getElementById("info-mgr-resume-body");
 const mgrAnnTitle = document.getElementById("mgr-ann-title");
 const mgrAnnMessage = document.getElementById("mgr-ann-message");
 const mgrAnnGather = document.getElementById("mgr-ann-gather");
@@ -228,42 +237,6 @@ function buildVisitorHeaders(extra = {}) {
   return headers;
 }
 window.__geminIslandVisitorHeaders = buildVisitorHeaders;
-
-async function callBackendApi(restPath, actionName, { method = "GET", body = null, token = "" } = {}) {
-  if (APPS_SCRIPT_URL) {
-    if (method === "GET") {
-      const sep = APPS_SCRIPT_URL.indexOf("?") === -1 ? "?" : "&";
-      const url = `${APPS_SCRIPT_URL}${sep}action=${encodeURIComponent(actionName)}&route=${encodeURIComponent(restPath)}`;
-      const res = await fetch(url);
-      const data = await res.json().catch(() => ({}));
-      return { ok: res.ok && data?.ok !== false, status: res.status, data };
-    }
-    const payload = Object.assign({}, body || {}, {
-      action: actionName,
-      route: restPath,
-      token: token || "",
-    });
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      headers: { "content-type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok && data?.ok !== false, status: res.status, data };
-  }
-
-  const headers = buildVisitorHeaders({
-    ...(body ? { "content-type": "application/json", "x-meadow-client": "1" } : {}),
-    ...(token ? { authorization: `Bearer ${token}` } : {}),
-  });
-  const res = await fetch(restPath, {
-    method,
-    headers,
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
-}
 
 function showToast(text, durationMs = 3800) {
   if (!text || isOgCapture || !weaveToast) return;
@@ -464,19 +437,309 @@ function syncAnnouncementUI(prevKey = null) {
   lastAnnouncementKey = nextKey;
 }
 
-function openInfoCenterDialog() {
+function renderTop3Performers() {
+  if (!infoTop3List) return;
+  const list = Array.isArray(worldData?.topPerformers) ? worldData.topPerformers : [];
+  infoTop3List.innerHTML = "";
+  if (list.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "info-ann-empty";
+    empty.textContent = "Data pencapaian SMT belum tersedia.";
+    infoTop3List.appendChild(empty);
+    return;
+  }
+
+  list.slice(0, 3).forEach((item, idx) => {
+    const rank = item.rank || idx + 1;
+    const card = document.createElement("div");
+    card.className = `info-top3-card${rank === 1 ? " is-rank-1" : ""}`;
+
+    const rankEl = document.createElement("div");
+    rankEl.className = "info-top3-rank";
+    rankEl.textContent = `JUARA #${rank}`;
+
+    const photoWrap = document.createElement("div");
+    photoWrap.className = "info-top3-photo-wrap";
+    const fallbackEl = document.createElement("span");
+    fallbackEl.className = "info-top3-initials";
+    fallbackEl.textContent = getInitials(item.name);
+
+    if (item.photoUrl) {
+      const img = document.createElement("img");
+      img.className = "info-top3-photo";
+      img.alt = item.name;
+      img.referrerPolicy = "no-referrer";
+      img.src = item.photoUrl;
+      img.addEventListener("error", () => {
+        photoWrap.innerHTML = "";
+        photoWrap.appendChild(fallbackEl);
+      });
+      photoWrap.appendChild(img);
+    } else {
+      photoWrap.appendChild(fallbackEl);
+    }
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "info-top3-name";
+    nameEl.textContent = item.name || "-";
+
+    const nikEl = document.createElement("div");
+    nikEl.className = "info-top3-nik";
+    nikEl.textContent = `NIK ${item.nik || "-"}`;
+
+    const salesEl = document.createElement("div");
+    salesEl.className = "info-top3-sales";
+    salesEl.textContent = formatRp(item.totalSales || 0);
+
+    card.append(rankEl, photoWrap, nameEl, nikEl, salesEl);
+    infoTop3List.appendChild(card);
+  });
+}
+
+function renderManagerResume() {
+  if (!infoMgrResumeSection || !infoMgrResumeBody) return;
+  const isMgr = smtAuthSession?.role === "manager";
+  const mr = worldData?.managerResume;
+  if (!isMgr || !mr) {
+    infoMgrResumeSection.hidden = true;
+    infoMgrResumeBody.innerHTML = "";
+    return;
+  }
+  infoMgrResumeSection.hidden = false;
+  infoMgrResumeBody.innerHTML = "";
+
+  // 1. Target Store, MTD Store, Total Actual SMT Memenuhi STD
+  const storePct = mr.targetStore > 0 ? Math.round((mr.mtdStore / mr.targetStore) * 100) : 0;
+  const kpiGrid = document.createElement("div");
+  kpiGrid.className = "mgr-resume-kpi-grid";
+
+  const kpis = [
+    {
+      lbl: "TARGET STORE",
+      val: formatRp(mr.targetStore || 0),
+      sub: `Std/SMT: ${formatRp(mr.stdTargetPerSmt || 0)}`,
+    },
+    {
+      lbl: "MTD CAPAIAN STORE",
+      val: formatRp(mr.mtdStore || 0),
+      sub: mr.targetStore > 0 ? `${storePct}% dari Target Store` : "Akumulasi Aktual",
+    },
+    {
+      lbl: "SMT MEMENUHI STD",
+      val: `${mr.stdCompliantCount || 0} / ${mr.totalSmtCount || 0} SMT`,
+      sub: `Aktual: ${formatRp(mr.stdCompliantActualTotal || 0)}`,
+    },
+  ];
+  for (const k of kpis) {
+    const box = document.createElement("div");
+    box.className = "mgr-resume-kpi";
+    const lbl = document.createElement("div");
+    lbl.className = "mgr-resume-kpi-lbl";
+    lbl.textContent = k.lbl;
+    const val = document.createElement("div");
+    val.className = "mgr-resume-kpi-val";
+    val.textContent = k.val;
+    const sub = document.createElement("div");
+    sub.className = "mgr-resume-kpi-sub";
+    sub.textContent = k.sub;
+    box.append(lbl, val, sub);
+    kpiGrid.appendChild(box);
+  }
+  infoMgrResumeBody.appendChild(kpiGrid);
+
+  // 2. SMT yang Memenuhi Standar (Tgl 1 s/d Akhir Bulan)
+  const stdBlock = document.createElement("div");
+  stdBlock.className = "mgr-resume-block";
+  const stdTitle = document.createElement("div");
+  stdTitle.className = "mgr-resume-block-title";
+  stdTitle.textContent = `Total Actual SMT Memenuhi STD Tgl 1 – Akhir Bulan (${mr.stdCompliantCount}/${mr.totalSmtCount})`;
+  stdBlock.appendChild(stdTitle);
+  const stdList = document.createElement("div");
+  stdList.className = "mgr-resume-list";
+  const stdItems = Array.isArray(mr.stdCompliantList) ? mr.stdCompliantList : [];
+  if (stdItems.length === 0) {
+    const emptyRow = document.createElement("div");
+    emptyRow.className = "mgr-resume-row";
+    emptyRow.textContent = "Belum ada SMT yang memenuhi standar target bulanan.";
+    stdList.appendChild(emptyRow);
+  } else {
+    for (const st of stdItems) {
+      const row = document.createElement("div");
+      row.className = "mgr-resume-row";
+      const main = document.createElement("div");
+      main.className = "mgr-resume-row-main";
+      const t = document.createElement("div");
+      t.className = "mgr-resume-row-title";
+      t.textContent = `${st.name} (NIK ${st.nik})`;
+      main.appendChild(t);
+      const badge = document.createElement("span");
+      badge.className = "mgr-status-badge is-hit";
+      badge.textContent = formatRp(st.actual);
+      row.append(main, badge);
+      stdList.appendChild(row);
+    }
+  }
+  stdBlock.appendChild(stdList);
+  infoMgrResumeBody.appendChild(stdBlock);
+
+  // 3. Total Actual SMT Mencapai di Setiap Weekly (Tertinggi -> Terendah)
+  const wkBlock = document.createElement("div");
+  wkBlock.className = "mgr-resume-block";
+  const wkTitle = document.createElement("div");
+  wkTitle.className = "mgr-resume-block-title";
+  wkTitle.textContent = "Capaian Weekly SMT (Tertinggi → Terendah · TARGET WEEKLY C–H)";
+  wkBlock.appendChild(wkTitle);
+  const wkList = document.createElement("div");
+  wkList.className = "mgr-resume-list";
+  const wkRankings = Array.isArray(mr.weeklyRankings) ? mr.weeklyRankings : [];
+  for (const wk of wkRankings) {
+    const row = document.createElement("div");
+    row.className = "mgr-resume-row";
+    const main = document.createElement("div");
+    main.className = "mgr-resume-row-main";
+    const t = document.createElement("div");
+    t.className = "mgr-resume-row-title";
+    const top1 = Array.isArray(wk.ranking) && wk.ranking[0] ? ` · #1 ${wk.ranking[0].name}` : "";
+    t.textContent = `${wk.label} — Total ${formatRp(wk.totalActual)}${top1}`;
+    const sub = document.createElement("div");
+    sub.className = "mgr-resume-row-sub";
+    sub.textContent = `Target/SMT: ${wk.target > 0 ? formatRp(wk.target) : "-"} · Capai Target: ${wk.achieversCount} SMT`;
+    main.append(t, sub);
+    const badge = document.createElement("span");
+    badge.className = `mgr-status-badge${wk.totalActual > 0 ? " is-hit" : " is-miss"}`;
+    badge.textContent = `${wk.achieversCount} Capai`;
+    row.append(main, badge);
+    wkList.appendChild(row);
+  }
+  wkBlock.appendChild(wkList);
+  infoMgrResumeBody.appendChild(wkBlock);
+
+  // 4. Mix 80% Furniture & 20% Accessoris (Tercapai / Belum Tercapai)
+  const mixBlock = document.createElement("div");
+  mixBlock.className = "mgr-resume-block";
+  const mix = mr.mix8020 || { achievedCount: 0, notAchievedCount: 0, achievedActualTotal: 0, items: [] };
+  const mixTitle = document.createElement("div");
+  mixTitle.className = "mgr-resume-block-title";
+  mixTitle.textContent = `80% Furniture & 20% Accessoris · Tercapai: ${mix.achievedCount} | Belum Tercapai: ${mix.notAchievedCount} (Aktual ${formatRp(mix.achievedActualTotal)})`;
+  mixBlock.appendChild(mixTitle);
+  const mixList = document.createElement("div");
+  mixList.className = "mgr-resume-list";
+  const mixItems = Array.isArray(mix.items) ? mix.items : [];
+  for (const item of mixItems) {
+    const row = document.createElement("div");
+    row.className = "mgr-resume-row";
+    const main = document.createElement("div");
+    main.className = "mgr-resume-row-main";
+    const t = document.createElement("div");
+    t.className = "mgr-resume-row-title";
+    t.textContent = `${item.name} (${item.furnPct}% Furn / ${item.accPct}% Acc)`;
+    const sub = document.createElement("div");
+    sub.className = "mgr-resume-row-sub";
+    sub.textContent = `Furn: ${formatRp(item.furniture)} · Acc: ${formatRp(item.accessoris)}`;
+    main.append(t, sub);
+    const badge = document.createElement("span");
+    const isHit = item.status === "Tercapai";
+    badge.className = `mgr-status-badge${isHit ? " is-hit" : " is-miss"}`;
+    badge.textContent = item.status;
+    row.append(main, badge);
+    mixList.appendChild(row);
+  }
+  mixBlock.appendChild(mixList);
+  infoMgrResumeBody.appendChild(mixBlock);
+}
+
+function downloadManagerInfoFile() {
+  const ann = worldData?.announcement || null;
+  const top3 = Array.isArray(worldData?.topPerformers) ? worldData.topPerformers : [];
+  const mr = worldData?.managerResume || null;
+  const lines = [
+    "============================================================",
+    "ISLAND OF J370 - INFORMASI MANAGER & RINGKASAN PENCAPAIAN",
+    `Diunduh: ${new Date().toLocaleString("id-ID")}`,
+    "============================================================",
+    "",
+    "[INFORMASI MANAGER J370]",
+  ];
+
+  if (ann) {
+    lines.push(`Judul   : ${ann.title}`);
+    lines.push(`Oleh    : ${ann.updatedBy || "MANAGER J370"}`);
+    lines.push(`Waktu   : ${formatDateTimeId(ann.updatedAt) || "-"}`);
+    lines.push(`Kumpul  : ${ann.gatherRequired ? "YA (Diminta Kumpul di Area Tengah)" : "Tidak"}`);
+    lines.push("Pesan   :");
+    lines.push(ann.message);
+  } else {
+    lines.push("Belum ada pengumuman aktif dari Manager.");
+  }
+
+  lines.push("", "[TOP 3 SMT PENCAPAIAN TERTINGGI]");
+  if (top3.length === 0) {
+    lines.push("- Data belum tersedia");
+  } else {
+    top3.slice(0, 3).forEach((t, idx) => {
+      lines.push(
+        `#${t.rank || idx + 1} ${t.name} (NIK ${t.nik}) | Total Sales: ${formatRp(t.totalSales)} | Furnipro: ${t.furnipro ?? 0}`,
+      );
+    });
+  }
+
+  if (mr) {
+    lines.push("", "[RESUME AKUN MANAGER]");
+    lines.push(`Target Store         : ${formatRp(mr.targetStore || 0)}`);
+    lines.push(`MTD Capaian Store    : ${formatRp(mr.mtdStore || 0)}`);
+    lines.push(
+      `SMT Memenuhi STD     : ${mr.stdCompliantCount || 0} / ${mr.totalSmtCount || 0} SMT (Actual: ${formatRp(mr.stdCompliantActualTotal || 0)})`,
+    );
+    lines.push("", "Capaian Weekly (Tertinggi -> Terendah):");
+    for (const wk of mr.weeklyRankings || []) {
+      lines.push(
+        `- ${wk.label}: Total ${formatRp(wk.totalActual)} | Target/SMT ${formatRp(wk.target)} | Capai Target: ${wk.achieversCount} SMT`,
+      );
+    }
+    const mix = mr.mix8020 || { achievedCount: 0, notAchievedCount: 0, achievedActualTotal: 0, items: [] };
+    lines.push(
+      "",
+      `Mix 80% Furniture / 20% Accessoris (Tercapai: ${mix.achievedCount}, Belum Tercapai: ${mix.notAchievedCount}, Actual Tercapai: ${formatRp(mix.achievedActualTotal)}):`,
+    );
+    for (const item of mix.items || []) {
+      lines.push(
+        `- ${item.name} (NIK ${item.nik}): ${item.status} (${item.furnPct}% Furn / ${item.accPct}% Acc | Furn ${formatRp(item.furniture)}, Acc ${formatRp(item.accessoris)})`,
+      );
+    }
+  }
+
+  const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+  const dlUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = dlUrl;
+  a.download = `Info_Manager_J370_${new Date().toISOString().slice(0, 10)}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(dlUrl), 1000);
+  showToast("Informasi Manager berhasil diunduh.");
+}
+
+function openInfoCenterDialog(focusResume = false) {
   if (isOgCapture || !infoCenterDialog) return;
   hoverCard.hidden = true;
   resetWalkJoystick();
   engine?.releaseWalkPointerLock?.();
   syncAnnouncementUI(null);
   syncManagerAnnouncementForm(true);
+  renderTop3Performers();
+  renderManagerResume();
   if (!infoCenterDialog.open) {
     if (typeof infoCenterDialog.showModal === "function") {
       infoCenterDialog.showModal();
     } else {
       infoCenterDialog.setAttribute("open", "");
     }
+  }
+  if (focusResume && infoMgrResumeSection && !infoMgrResumeSection.hidden) {
+    queueMicrotask(() => {
+      infoMgrResumeSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 }
 
@@ -514,14 +777,29 @@ function renderHoloTargetsTable(targets, acct) {
   const furniproTarget = Number(worldData?.furniproTarget || 40);
   const commserTarget = Number(worldData?.commserTarget || 1_000_000);
 
+  const seenCodes = new Set();
+  const displayRows = [];
+  for (const t of rows) {
+    const code = String(t?.code || "-").trim().toUpperCase();
+    seenCodes.add(code);
+    displayRows.push({ code, targetPerSmt: Number(t?.targetPerSmt || 0), isExtra: false });
+  }
+  const extraCodes = Object.keys(deptSalesMap)
+    .map((k) => String(k || "").trim().toUpperCase())
+    .filter((code) => code && !seenCodes.has(code) && Number(deptSalesMap[code] || 0) !== 0)
+    .sort();
+  for (const code of extraCodes) {
+    displayRows.push({ code, targetPerSmt: 0, isExtra: true });
+  }
+
   holoTargetsTbody.innerHTML = "";
   let totalAchieved = 0;
   let totalPerSmt = 0;
 
-  for (const t of rows) {
-    const code = String(t?.code || "-").trim().toUpperCase();
+  for (const t of displayRows) {
+    const code = t.code;
     const achieved = Number(deptSalesMap[code] || 0);
-    const perSmt = Number(t?.targetPerSmt || 0);
+    const perSmt = t.targetPerSmt;
     totalAchieved += achieved;
     totalPerSmt += perSmt;
 
@@ -689,6 +967,32 @@ function renderSmtHologramPanel(villagerData) {
     holoKpiGrid.appendChild(card);
   }
 
+  // API_MASTER AA3:AB6 Target Value SMT + 80% Furniture / 20% Accessoris status pill
+  if (holoMainTargets) {
+    const mainList = Array.isArray(worldData?.smtMainTargets) ? worldData.smtMainTargets : [];
+    const furnVal = Number(acct.furniture || 0);
+    const accVal = Number(acct.accessoris || 0);
+    const mainFurn = mainList.find((t) => /FURN/i.test(t.label) && !/PRO/i.test(t.label));
+    const mainAcc = mainList.find((t) => /ACC/i.test(t.label));
+    const mixMet =
+      mainFurn?.value > 0 && mainAcc?.value > 0
+        ? furnVal >= mainFurn.value && accVal >= mainAcc.value
+        : furnVal > 0 && accVal > 0 && (furnVal / (furnVal + accVal) >= 0.8 || accVal / (furnVal + accVal) >= 0.2);
+
+    holoMainTargets.innerHTML = "";
+    for (const mt of mainList) {
+      const chip = document.createElement("span");
+      chip.className = "holo-main-chip";
+      chip.textContent = `${mt.label}: ${formatRp(mt.value)}`;
+      holoMainTargets.appendChild(chip);
+    }
+    const mixPill = document.createElement("span");
+    mixPill.className = `holo-mix-pill ${mixMet ? "is-hit" : "is-miss"}`;
+    mixPill.textContent = `80% Furn / 20% Acc: ${mixMet ? "Tercapai" : "Belum Tercapai"}`;
+    holoMainTargets.appendChild(mixPill);
+    holoMainTargets.hidden = false;
+  }
+
   holoWeeklyTotal.textContent = formatRp(acct.totalWeeklySales || 0);
   holoWeeklyBars.innerHTML = "";
   const weekly = Array.isArray(acct.weeks)
@@ -696,22 +1000,30 @@ function renderSmtHologramPanel(villagerData) {
     : Array.isArray(acct.weeklySales)
       ? acct.weeklySales
       : [];
+  const weeklyTargets = Array.isArray(worldData?.weeklyTargets) ? worldData.weeklyTargets : [];
+  const perSmtWeeklyTargets = Array.isArray(acct?.weeklyTargets) && acct.weeklyTargets.length >= 6
+    ? acct.weeklyTargets
+    : null;
   let maxWeekVal = 1;
-  for (const w of weekly) {
-    if ((w?.sales || 0) > maxWeekVal) maxWeekVal = w.sales;
-  }
+  weekly.forEach((w, idx) => {
+    const s = w?.sales || 0;
+    const wt = Number(perSmtWeeklyTargets?.[idx] || weeklyTargets[idx] || 0);
+    if (s > maxWeekVal) maxWeekVal = s;
+    if (wt > maxWeekVal) maxWeekVal = wt;
+  });
 
-  for (const w of weekly) {
+  weekly.forEach((w, idx) => {
     const sales = w?.sales || 0;
+    const wTarget = Number(perSmtWeeklyTargets?.[idx] || weeklyTargets[idx] || 0);
     const pct = sales > 0 ? Math.max(4, Math.round((sales / maxWeekVal) * 100)) : 0;
-    const isBest = Boolean(acct.bestWeekLabel && w.label === acct.bestWeekLabel && sales > 0);
+    const isHit = wTarget > 0 ? sales >= wTarget : Boolean(acct.bestWeekLabel && w.label === acct.bestWeekLabel && sales > 0);
 
     const row = document.createElement("div");
-    row.className = `holo-week-row${isBest ? " is-best" : ""}${sales === 0 ? " is-zero" : ""}`;
+    row.className = `holo-week-row${isHit ? " is-best" : ""}${sales === 0 ? " is-zero" : ""}`;
 
     const lbl = document.createElement("span");
     lbl.className = "holo-week-lbl";
-    lbl.textContent = w.label;
+    lbl.textContent = wTarget > 0 ? `${w.label} (${Math.round((sales / wTarget) * 100)}%)` : w.label;
 
     const track = document.createElement("div");
     track.className = "holo-week-track";
@@ -726,7 +1038,7 @@ function renderSmtHologramPanel(villagerData) {
 
     row.append(lbl, track, val);
     holoWeeklyBars.appendChild(row);
-  }
+  });
 
   const targets = Array.isArray(worldData?.smtTargets) ? worldData.smtTargets : [];
   renderHoloTargetsTable(targets, acct);
@@ -751,11 +1063,27 @@ holoTabTargets?.addEventListener("click", () => setHoloTab("targets"));
 
 function populateSmtDatalist() {
   if (!smtNamesDatalist) return;
+  const seen = new Set();
+  const names = [];
+  const addName = (raw) => {
+    const clean = String(raw || "").trim();
+    if (!clean) return;
+    const key = clean.toUpperCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    names.push(clean);
+  };
+  const loginNames = Array.isArray(worldData?.smtLoginNames) ? worldData.smtLoginNames : [];
+  for (const n of loginNames) addName(n);
   const villagers = Array.isArray(worldData?.villagers) ? worldData.villagers : [];
-  smtNamesDatalist.innerHTML = "";
   for (const v of villagers) {
-    const name = v?.smtAccount?.name || v?.name;
-    if (!name) continue;
+    addName(v?.smtAccount?.name || v?.name);
+    if (Array.isArray(v?.smtAccount?.aliases)) {
+      for (const a of v.smtAccount.aliases) addName(a);
+    }
+  }
+  smtNamesDatalist.innerHTML = "";
+  for (const name of names) {
     const opt = document.createElement("option");
     opt.value = name;
     smtNamesDatalist.appendChild(opt);
@@ -999,6 +1327,12 @@ function syncAuthButtonUI() {
   if (managerInfoBtn) {
     managerInfoBtn.hidden = smtAuthSession?.role !== "manager";
   }
+  if (mgrResumeBtn) {
+    mgrResumeBtn.hidden = smtAuthSession?.role !== "manager";
+  }
+  if (playerActionBar) {
+    playerActionBar.hidden = isOgCapture || !enteredWorld || !smtAuthSession;
+  }
   if (accountSwitchBtn) {
     accountSwitchBtn.hidden = !smtAuthSession || isOgCapture;
     if (accountSwitchLabel && smtAuthSession) {
@@ -1017,6 +1351,7 @@ function syncAuthButtonUI() {
     holoEditCharBtn.textContent = isSame ? "Edit Karakter Saya" : "Ubah Karakter";
   }
   syncManagerAnnouncementForm(false);
+  renderManagerResume();
   syncWalkJoystickVisibility();
 }
 
@@ -1208,11 +1543,16 @@ gateSmtForm?.addEventListener("submit", async (e) => {
     gateSmtSubmitBtn.textContent = "Memeriksa Akun SMT...";
   }
   try {
-    const { ok, data } = await callBackendApi("/api/smt/login", "smt_login", {
+    const res = await fetch("/api/smt/login", {
       method: "POST",
-      body: { username, password },
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+      }),
+      body: JSON.stringify({ username, password }),
     });
-    if (!ok || !data?.ok || !data?.token) {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.token) {
       showGateSmtError(data?.error || "Username NAMA SMT atau NIK tidak sesuai.");
       return;
     }
@@ -1247,18 +1587,22 @@ gateManagerForm?.addEventListener("submit", async (e) => {
   }
   const setupNeeded = Boolean(worldData?.managerSetupRequired);
   const endpoint = setupNeeded ? "/api/manager/setup" : "/api/manager/login";
-  const actionName = setupNeeded ? "manager_setup" : "manager_login";
   showGateManagerError("");
   if (gateManagerSubmitBtn) {
     gateManagerSubmitBtn.disabled = true;
     gateManagerSubmitBtn.textContent = setupNeeded ? "Menyimpan Passcode..." : "Memeriksa...";
   }
   try {
-    const { ok, data } = await callBackendApi(endpoint, actionName, {
+    const res = await fetch(endpoint, {
       method: "POST",
-      body: { username, passcode },
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+      }),
+      body: JSON.stringify({ username, passcode }),
     });
-    if (!ok || !data?.ok || !data?.token) {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.token) {
       showGateManagerError(data?.error || "Username atau Passcode Manager tidak sesuai.");
       return;
     }
@@ -1452,11 +1796,16 @@ smtLoginForm?.addEventListener("submit", async (e) => {
     smtLoginSubmitBtn.textContent = "Memeriksa...";
   }
   try {
-    const { ok, data } = await callBackendApi("/api/smt/login", "smt_login", {
+    const res = await fetch("/api/smt/login", {
       method: "POST",
-      body: { username, password },
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+      }),
+      body: JSON.stringify({ username, password }),
     });
-    if (!ok || !data?.ok || !data?.token) {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok || !data?.token) {
       showLoginError(data?.error || "Username NAMA SMT atau NIK tidak sesuai.");
       return;
     }
@@ -1516,19 +1865,24 @@ characterBuilder = createCharacterBuilderController({
     }
 
     try {
-      const { ok, status, data } = await callBackendApi("/api/smt/avatar", "save_avatar", {
+      const res = await fetch("/api/smt/avatar", {
         method: "POST",
-        token: smtAuthSession.token,
-        body: { avatar: app },
+        headers: buildVisitorHeaders({
+          "content-type": "application/json",
+          "x-meadow-client": "1",
+          authorization: `Bearer ${smtAuthSession.token}`,
+        }),
+        body: JSON.stringify({ avatar: app }),
       });
-      if (status === 401 || String(data?.error || "").toLowerCase().includes("sesi berakhir")) {
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
         smtAuthSession = null;
         syncAuthButtonUI();
         showToast(data?.error || "Sesi berakhir, silakan masuk kembali.");
         openAuthGate({ showCharStep: false });
         return false;
       }
-      if (!ok || !data?.ok) {
+      if (!res.ok || !data?.ok) {
         showToast(data?.error || "Gagal menyimpan karakter.");
         return false;
       }
@@ -1579,18 +1933,53 @@ syncAuthButtonUI();
 
 infoCenterBtn?.addEventListener("click", () => {
   infoCenterBtn.blur();
-  openInfoCenterDialog();
+  openInfoCenterDialog(false);
 });
 
 managerInfoBtn?.addEventListener("click", () => {
   managerInfoBtn.blur();
-  openInfoCenterDialog();
+  openInfoCenterDialog(false);
+});
+
+mgrResumeBtn?.addEventListener("click", () => {
+  mgrResumeBtn.blur();
+  openInfoCenterDialog(true);
+});
+
+actionWaveBtn?.addEventListener("click", () => {
+  engine?.triggerLocalWave?.();
+  mpClient?.sendEmote("wave");
+  actionWaveBtn.blur();
+});
+
+actionJumpBtn?.addEventListener("click", () => {
+  engine?.triggerLocalJump?.();
+  mpClient?.sendEmote("jump");
+  actionJumpBtn.blur();
+});
+
+actionDownloadInfoBtn?.addEventListener("click", () => {
+  downloadManagerInfoFile();
+  actionDownloadInfoBtn.blur();
+});
+
+infoDownloadBtn?.addEventListener("click", () => {
+  downloadManagerInfoFile();
+  infoDownloadBtn.blur();
+});
+
+document.getElementById("info-download-bundle-btn")?.addEventListener("click", () => {
+  showToast("Mengunduh paket script GAS + GitHub + Vercel (.zip)...");
+});
+
+document.getElementById("gate-download-bundle-btn")?.addEventListener("click", () => {
+  showToast("Mengunduh paket script GAS + GitHub + Vercel (.zip)...");
 });
 
 gatherAlertBtn?.addEventListener("click", () => {
   gatherAlertBtn.blur();
   engine?.focusPlazaAndInfoCenter?.();
-  openInfoCenterDialog();
+  openInfoCenterDialog(false);
 });
 
 infoGotoPlazaBtn?.addEventListener("click", () => {
@@ -1629,12 +2018,17 @@ infoManagerForm?.addEventListener("submit", async (e) => {
     mgrAnnSaveBtn.textContent = "Menyimpan...";
   }
   try {
-    const { ok, data } = await callBackendApi("/api/announcement", "announcement", {
+    const res = await fetch("/api/announcement", {
       method: "POST",
-      token: smtAuthSession.token,
-      body: { title, message, gatherRequired },
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+        authorization: `Bearer ${smtAuthSession.token}`,
+      }),
+      body: JSON.stringify({ title, message, gatherRequired }),
     });
-    if (!ok || !data?.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
       showMgrAnnError(data?.error || "Gagal menyimpan pengumuman.");
       return;
     }
@@ -1667,12 +2061,17 @@ mgrAnnClearBtn?.addEventListener("click", async () => {
   showMgrAnnError("");
   mgrAnnClearBtn.disabled = true;
   try {
-    const { ok, data } = await callBackendApi("/api/announcement", "announcement", {
+    const res = await fetch("/api/announcement", {
       method: "POST",
-      token: smtAuthSession.token,
-      body: { action: "clear", clear: true },
+      headers: buildVisitorHeaders({
+        "content-type": "application/json",
+        "x-meadow-client": "1",
+        authorization: `Bearer ${smtAuthSession.token}`,
+      }),
+      body: JSON.stringify({ action: "clear" }),
     });
-    if (!ok || !data?.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
       showMgrAnnError(data?.error || "Gagal menghapus pengumuman.");
       return;
     }
@@ -1893,6 +2292,8 @@ function applyIncomingWorldSnapshot(nextWorld) {
     if (updated) renderSmtHologramPanel(updated);
   }
   renderSmtDirectoryList(smtSearchInput?.value || "");
+  renderTop3Performers();
+  renderManagerResume();
   syncAnnouncementUI(prevAnnKey);
 }
 
@@ -1961,8 +2362,11 @@ window.__geminIslandMp = mpClient;
 
 async function fetchWorldSnapshot(isInitial = false) {
   try {
-    const { ok, data: next } = await callBackendApi("/api/world", "world", { method: "GET" });
-    if (ok && next) {
+    const res = await fetch("/api/world", {
+      headers: buildVisitorHeaders(),
+    });
+    if (res.ok) {
+      const next = await res.json();
       if (next?.visitorToken) storeVisitorToken(next.visitorToken);
       if (isInitial) {
         lastAnnouncementKey = getAnnouncementKey(next?.announcement || null);
