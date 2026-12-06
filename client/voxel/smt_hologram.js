@@ -212,15 +212,19 @@ function drawHologramSlate(canvas, acct, deptTargets = [], targetConfig = {}) {
     footY + 62,
   );
 
-  // Target Dept summary strip (API_MASTER AC10:AC36 + REGULER/APS/NEW COMER/RUPA-RUPA)
-  if (Array.isArray(deptTargets) && deptTargets.length > 0) {
-    const totalTargetPerSmt = deptTargets.reduce((sum, d) => sum + (d?.targetPerSmt || 0), 0);
-    const deptSalesMap = acct.deptSales && typeof acct.deptSales === "object" ? acct.deptSales : {};
-    const deptSalesEntries = Object.values(deptSalesMap);
-    const totalDeptAchieved = deptSalesEntries.reduce((sum, v) => sum + (Number(v) || 0), 0);
-    const totalPct =
-      totalTargetPerSmt > 0 ? Math.round((totalDeptAchieved / totalTargetPerSmt) * 100) : 0;
-    const topCodes = deptTargets
+  // Target Dept & API_MASTER AA3:AB6 + 80/20 Mix status strip
+  const smtMainTargets = Array.isArray(targetConfig?.smtMainTargets) ? targetConfig.smtMainTargets : [];
+  const deptTargetsArr = Array.isArray(deptTargets) ? deptTargets : [];
+  const totalTargetPerSmt = deptTargetsArr.reduce((sum, d) => sum + (d?.targetPerSmt || 0), 0);
+  const deptSalesMap = acct.deptSales && typeof acct.deptSales === "object" ? acct.deptSales : {};
+  const deptSalesEntries = Object.values(deptSalesMap);
+  const totalDeptAchieved = deptSalesEntries.reduce((sum, v) => sum + (Number(v) || 0), 0);
+  const totalPct =
+    totalTargetPerSmt > 0 ? Math.round((totalDeptAchieved / totalTargetPerSmt) * 100) : 0;
+
+  let line1Text = "";
+  if (deptTargetsArr.length > 0) {
+    const topCodes = deptTargetsArr
       .filter((d) => (d?.targetPerSmt || 0) > 0)
       .slice(0, 3)
       .map((d) => {
@@ -232,25 +236,65 @@ function drawHologramSlate(canvas, acct, deptTargets = [], targetConfig = {}) {
         return `${d.code}:${formatCompactRp(d.targetPerSmt)}`;
       })
       .join(" · ");
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#76e9ff";
-    ctx.font = "700 17px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
     const summaryPrefix =
       deptSalesEntries.length > 0
         ? `CAPAIAN DEPT ${formatCompactRp(totalDeptAchieved)}/${formatCompactRp(totalTargetPerSmt)} (${totalPct}%)`
-        : `TARGET ${deptTargets.length} DEPT (${formatCompactRp(totalTargetPerSmt)}/SMT)`;
-    ctx.fillText(`${summaryPrefix} · ${topCodes}`, 42, 482);
+        : `TARGET ${deptTargetsArr.length} DEPT (${formatCompactRp(totalTargetPerSmt)}/SMT)`;
+    line1Text = `${summaryPrefix}${topCodes ? ` · ${topCodes}` : ""}`;
+  } else if (smtMainTargets.length > 0) {
+    line1Text = smtMainTargets
+      .slice(0, 3)
+      .map((t) => `${t.label}: ${formatCompactRp(t.value)}`)
+      .join(" · ");
+  }
+
+  if (line1Text) {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#76e9ff";
+    ctx.font = "700 17px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+    ctx.fillText(line1Text, 42, 484);
+  }
+
+  // Line 2: 80% Furniture / 20% Accessoris + AA3:AB6 indicator
+  const furnVal = Number(acct.furniture || 0);
+  const accVal = Number(acct.accessoris || 0);
+  const posSum = Math.max(0, furnVal) + Math.max(0, accVal);
+  const furnShare = posSum > 0 ? Math.round((Math.max(0, furnVal) / posSum) * 100) : 0;
+  const accShare = posSum > 0 ? Math.round((Math.max(0, accVal) / posSum) * 100) : 0;
+  const mainFurn = smtMainTargets.find((t) => /FURN/i.test(t.label) && !/PRO/i.test(t.label));
+  const mainAcc = smtMainTargets.find((t) => /ACC/i.test(t.label));
+  const mixMet =
+    mainFurn?.value > 0 && mainAcc?.value > 0
+      ? furnVal >= mainFurn.value && accVal >= mainAcc.value
+      : furnVal > 0 && accVal > 0 && (furnVal / (furnVal + accVal) >= 0.8 || accVal / (furnVal + accVal) >= 0.2);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = mixMet ? "#7dffb3" : "#ffb8b8";
+  ctx.font = "700 17px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+  ctx.fillText(
+    `80% FURN / 20% ACC: ${mixMet ? "TERCAPAI" : "BELUM TERCAPAI"} (${furnShare}% / ${accShare}%)`,
+    42,
+    518,
+  );
+  if (smtMainTargets.length > 0) {
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#9cefff";
+    ctx.fillText(
+      `TGT AA3-6: ${smtMainTargets.slice(0, 2).map((t) => `${t.label} ${formatCompactRp(t.value)}`).join(" | ")}`,
+      W - 42,
+      518,
+    );
   }
 }
 
-function drawWeekLabelTexture(canvas, label, valueText) {
+function drawWeekLabelTexture(canvas, label, valueText, targetPctText = "") {
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#95f6ff";
-  ctx.font = "800 34px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-  ctx.fillText(label, canvas.width * 0.5, 28);
+  ctx.font = "800 32px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+  ctx.fillText(targetPctText ? `${label} (${targetPctText})` : label, canvas.width * 0.5, 28);
   ctx.fillStyle = "#ffffff";
   ctx.font = "700 28px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
   ctx.fillText(valueText, canvas.width * 0.5, 68);
@@ -336,12 +380,12 @@ export function createSmtHologram(maxAniso = 4) {
 
   const slateCanvas = document.createElement("canvas");
   slateCanvas.width = 1024;
-  slateCanvas.height = 524;
+  slateCanvas.height = 556;
   const slateTex = new THREE.CanvasTexture(slateCanvas);
   slateTex.colorSpace = THREE.SRGBColorSpace;
   slateTex.anisotropy = Math.min(8, maxAniso);
 
-  const slateGeo = new THREE.PlaneGeometry(5.9, 3.02);
+  const slateGeo = new THREE.PlaneGeometry(5.9, 3.2);
   const slateMat = new THREE.MeshBasicMaterial({
     map: slateTex,
     transparent: true,
@@ -350,7 +394,7 @@ export function createSmtHologram(maxAniso = 4) {
     side: THREE.DoubleSide,
   });
   const slateMesh = new THREE.Mesh(slateGeo, slateMat);
-  slateMesh.position.set(0, 2.75, 0);
+  slateMesh.position.set(0, 2.86, 0);
   slateMesh.raycast = () => {};
   deckGroup.add(slateMesh);
 
@@ -438,26 +482,33 @@ export function createSmtHologram(maxAniso = 4) {
       : Array.isArray(smtAccount.weeklySales)
         ? smtAccount.weeklySales
         : [];
+    const weeklyTargets = Array.isArray(targetConfig?.weeklyTargets) ? targetConfig.weeklyTargets : [];
     let maxSale = 1;
     for (let i = 0; i < weekly.length; i++) {
-      if ((weekly[i]?.sales || 0) > maxSale) maxSale = weekly[i].sales;
+      const s = weekly[i]?.sales || 0;
+      const wt = Number(weeklyTargets[i] || 0);
+      if (s > maxSale) maxSale = s;
+      if (wt > maxSale) maxSale = wt;
     }
 
     for (let i = 0; i < weekBars.length; i++) {
       const wb = weekBars[i];
       const w = weekly[i];
       const sales = w?.sales || 0;
+      const wTarget = Number(weeklyTargets[i] || 0);
       const ratio = maxSale > 0 ? sales / maxSale : 0;
       wb.targetHeight = sales > 0 ? 0.22 + ratio * 0.88 : 0.08;
+      const achievedTarget = wTarget > 0 ? sales >= wTarget : w?.label === smtAccount.bestWeekLabel && sales > 0;
       wb.barMat.color.set(
-        w?.label === smtAccount.bestWeekLabel && sales > 0
+        achievedTarget
           ? "#7dffb3"
           : sales > 0
             ? "#2ce9ff"
             : "#25586b",
       );
       wb.barMat.opacity = sales > 0 ? 0.88 : 0.35;
-      drawWeekLabelTexture(wb.labelCanvas, `W${i + 1}`, formatCompactRp(sales));
+      const pctText = wTarget > 0 ? `${Math.round((sales / wTarget) * 100)}%` : "";
+      drawWeekLabelTexture(wb.labelCanvas, `W${i + 1}`, formatCompactRp(sales), pctText);
       wb.labelTex.needsUpdate = true;
     }
   }

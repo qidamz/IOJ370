@@ -4726,7 +4726,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
     }
 
-    if (ogMode || newSpecs.length <= 8) {
+    if (ogMode || newSpecs.length <= 60) {
       for (const spec of newSpecs) {
         instantiateCreationSpec(spec);
       }
@@ -4804,6 +4804,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         smtHologram.show(selAg, selAg.data.smtAccount, currentWorld?.smtTargets || [], {
           furniproTarget: currentWorld?.furniproTarget ?? 40,
           commserTarget: currentWorld?.commserTarget ?? 1_000_000,
+          weeklyTargets: currentWorld?.weeklyTargets || [],
+          smtMainTargets: currentWorld?.smtMainTargets || [],
         });
       } else {
         clearCharacterSelection();
@@ -5316,13 +5318,18 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.x = rx;
         fp.z = rz;
         fp.yaw = fp.goalYaw = Math.atan2(-(15.5 - rx), -(-2.0 - rz));
+      } else {
+        const [rx, rz] = resolveWalkPosition(5.8, -5.0, 0);
+        fp.x = rx;
+        fp.z = rz;
+        fp.yaw = fp.goalYaw = Math.atan2(-rx, -rz);
       }
       const gY = getWalkSurfaceHeight(fp.x, fp.z, 0);
       fp.walkSurfaceY = gY;
       fp.feetY = gY;
       fp.y = gY + FP_EYE_HEIGHT;
       if (!fp.active && !ogMode) {
-        focusOn(fp.x, fp.z, Math.max(1.45, cam.goalZoom));
+        focusOn(fp.x, fp.z, Math.max(0.95, Math.min(1.18, cam.goalZoom)));
       }
     }
 
@@ -5358,6 +5365,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   function triggerLocalWave() {
     waveTimer = 1.85;
     callbacks.onLocalEmote?.("wave");
+    return true;
+  }
+
+  function triggerLocalJump() {
+    if (fp.jumpY <= 0.02 && fp.jumpVy <= 0.05) {
+      fp.jumpVy = 6.2;
+    }
+    callbacks.onLocalEmote?.("jump");
     return true;
   }
 
@@ -6514,6 +6529,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       smtHologram.show(agent, agent.data.smtAccount, currentWorld?.smtTargets || [], {
         furniproTarget: currentWorld?.furniproTarget ?? 40,
         commserTarget: currentWorld?.commserTarget ?? 1_000_000,
+        weeklyTargets: currentWorld?.weeklyTargets || [],
+        smtMainTargets: currentWorld?.smtMainTargets || [],
       });
     }
     if (focusCamera) {
@@ -8066,6 +8083,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getControlledAccount: () => controlledAccount,
     focusPlazaAndInfoCenter,
     triggerLocalWave,
+    triggerLocalJump,
     getLocalMultiplayerPose,
     syncMultiplayerWelcome,
     upsertRemotePlayer,
